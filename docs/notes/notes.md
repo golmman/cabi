@@ -1,64 +1,34 @@
-Minimalistic backlog item system for use with ai coding agents.
-Humans read and instruct, agents keep the backlog up to date.
+Project goal: implement cabi as described here: `docs/notes/prd.md`
 
-Premise: In most phases of a long running ai/human software engineering collaboration a
-detailled insight by the human is not necessary. The human needs to maintain a
-high level overview and needs to steer if necessary. Understanding the details
-is not necessary most of the time for the human.
-Agents need a way to communicate their next proposed steps to humans without
-overwhelming them with details.
+**AI Agent collaboration**
 
-* goals
-  * for humans
-    * improve visibility and understandabilty of the high level direction of the project
-  * for agents
-    * increase horizon of planning
-    * improve structure of work
-    * improve communication of the directions to humans
-    * allow session persistent backlog state
-* storage
-  * jsonl files
-  * `docs/cabi_backlog.jsonl`: holds the backlog items
-  * `docs/cabi_archive.jsonl`: holds the done items
-* cli
-  * validate: check rules, correctness and formatting of backlog and archive files, no modification
-  * next: return the highest priority item which is next in line to be implemented, no modification
-  * read: return an item from backlog or archive by its id, no modification
-  * list: return all items in the backlog, no modification
-  * transition: change item status, when "done" moves the item to the archive
-* columns
-  * priority: integer, lowest number indicates highest priority, the item with priority 0 is the next item to be implemented, unique, reusable
-  * id: prefixed with "I" then integer counting up, initial issue is "I0", unique, not reusable
-  * title: short issue title
-  * status: one of
-    * todo
-    * doing
-    * blocked
-    * done
-  * tags: used to classify and filter issues by milestone, type etc.
-* intended workflow
-  * human describes their goals, prompts the agent
-  * agent adds and refines backlog items via file edits
-  * agent stores detailled backlog item descriptions, goals, etc. separately
-  * agent validates backlog and archive files via `cabi validate`, errors are fixed
-  * human inspect the state of the backlog via `cabi read`, `cabi list`, `cabi next`
-  * agent implements an item or parts of it
-  * agent transitions item status via `cabi transition`
-* tech stack
-  * rust ecosystem
-  * serde: json de-/serialization
-  * clap: cli
-  * schemars: jsonl schema documentation
-* documentation
-  * self explanatory
-  * summary for humans
-  * instructions for ai agents
-* non-goals
-  * detailed issue descriptions, dates, assignees, dependencies, etc
-    * the backlog is a simple ledger
-    * issue details are supposed to be stored separately
-  * issue list, filter, deletes, updates
-    * agents is encouraged to use `grep`, `sed`, `jq` etc. on the files if necessary
+* the ai coding agent runs in a fedora sandbox
+* the ai coding agent is encouraged to modify the sandbox as needed
+* the user keeps notes in `docs/notes/`, ai agents can ignore these
+* all code is written by ai agents
+* work is planned in a backlog
+* for each backlog item:
+  * create a directory `docs/plans/<itemid>/` where a plans, reports and item details belong
+  * split the backlog item into multiple implementation plans `plan<N>.md`
+  * at least one plan per backlog item
+  * after each implementation a `report<N>.md` is created, which records challenges, surprises and deviations from the plan
+* a session can be one of
+  * Refinement: add and refine backlog items
+  * Drafting: draft one or more plans
+  * Execution: verify plan, then execute it, create report
+  * Brainstorming: goal alignment with the user
+* at most one plan must be implemented during an execution session
+* update the backlog as needed in either session type
+* try to keep sessions and plans short
+* keep commit messages short, documentation is done in `docs/` not in commit-messages, e.g.:
+  * `refine backlog items I6, I2`
+  * `draft <itemid>/plan(s)`
+  * `execute <itemid>/plan(s)`
+  * `brainstorm with the user about unit tests`
 
+**Goals of this session**
 
-
+* create `AGENTS.md` and `README.md`
+* prepare a backlog according to the specification `docs/notes/prd.md`
+* propose the first items
+* discuss and align the goals
