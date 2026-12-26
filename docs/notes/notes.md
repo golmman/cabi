@@ -1,12 +1,13 @@
-Project goal: implement cabi as described here: `docs/notes/prd.md`
+Project goal: implement `cabi` as described here: `docs/notes/prd.md`
 
 **AI Agent collaboration**
 
 * the ai coding agent runs in a fedora sandbox
 * the ai coding agent is encouraged to modify the sandbox as needed
 * the user keeps notes in `docs/notes/`, ai agents can ignore these
-* all code is written by ai agents
-* work is planned in a backlog
+* all code and documentation is written by ai agents
+* humans may read and steer via prompts
+* work is planned in a backlog maintained by agents
 * for each backlog item:
   * create a directory `docs/plans/<itemid>/` where a plans, reports and item details belong
   * split the backlog item into multiple implementation plans `plan<N>.md`
