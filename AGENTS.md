@@ -21,6 +21,12 @@ user's and may be ignored except for the PRD.
 * Status is one of `todo`, `doing`, `blocked`, `done`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
   in `docs/plans/<itemid>/`.
+* Validation rules include: valid JSON/JSONL, only the specified fields (`id`,
+  `priority`, `title`, `status`, `tags`, with `tags` defaulting to `[]`), unique
+  sequential ids from `I0`, unique priorities in the backlog, valid statuses,
+  `done` only in the archive, title at most 60 chars, and `blocked` items never
+  at priority 0.
+* CLI output is JSON by default; `--human` selects human-readable output.
 
 ## Item directories
 
@@ -47,6 +53,8 @@ Rules:
 * At most one plan may be implemented per execution session.
 * Update the backlog as needed in any session.
 * Keep sessions and plans short.
+* Fold tests into each item's plan; keep the project clean and tested after
+  every plan execution.
 
 ## Commits
 

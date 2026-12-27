@@ -28,14 +28,16 @@ Detailed item descriptions, plans and reports are stored separately in
 
 ```sh
 cabi validate            # check backlog and archive files, report errors
-cabi next                # show the highest priority item (priority 0)
+cabi next                # show the priority 0 item
 cabi list                # list all items in the backlog
 cabi read I0             # show an item from backlog or archive
 cabi transition I0 doing # change item status; "done" moves it to the archive
+cabi schema              # print the JSON schema for backlog items
 ```
 
-All commands except `transition` are read-only. For anything else use plain
-shell tools (`grep`, `sed`, `jq`, ...) on the JSONL files.
+Output is JSON by default; add `--human` for human-readable output. All commands
+except `transition` are read-only. For anything else use plain shell tools
+(`grep`, `sed`, `jq`, ...) on the JSONL files.
 
 ## For humans
 
