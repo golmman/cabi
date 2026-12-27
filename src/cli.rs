@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 
 use cabi::model::{Item, Status};
-use cabi::storage::{read_archive, read_backlog};
+use cabi::storage::{read_archive, read_backlog, write_archive, write_backlog};
 use cabi::validate::validate_default;
 
 /// Minimalistic backlog item system for human/AI collaboration.
@@ -72,10 +72,7 @@ impl Cli {
             Command::Next => run_next(human),
             Command::Read { id } => run_read(&id, human),
             Command::List => run_list(human),
-            Command::Transition { id, status } => Err(command_error(
-                human,
-                &format!("transition {id} {status}: not implemented"),
-            )),
+            Command::Transition { id, status } => run_transition(&id, &status, human),
             Command::Schema => Err(command_error(human, "schema: not implemented")),
         }
     }
@@ -162,6 +159,77 @@ fn run_next(human: bool) -> Result<u8, String> {
         println!("{}", format_item_human(&item));
     } else {
         let json = serde_json::to_string(&item)
+            .map_err(|error| command_error(human, &error.to_string()))?;
+        println!("{json}");
+    }
+    Ok(0)
+}
+
+fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
+    let new_status = status
+        .parse::<Status>()
+        .map_err(|error| command_error(human, &error.to_string()))?;
+
+    let mut backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+    let mut archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
+
+    let found = backlog
+        .iter()
+        .find(|item| item.id == id)
+        .or_else(|| archive.iter().find(|item| item.id == id))
+        .cloned()
+        .ok_or_else(|| command_error(human, &format!("unknown item id: {id}")))?;
+
+    if found.status == new_status {
+        return print_transitioned_item(&found, human);
+    }
+
+    let mut updated = found;
+    updated.status = new_status;
+
+    if new_status == Status::Done {
+        let backlog_changed = if let Some(position) = backlog.iter().position(|item| item.id == id)
+        {
+            backlog.remove(position);
+            true
+        } else {
+            false
+        };
+        if let Some(position) = archive.iter().position(|item| item.id == id) {
+            archive.remove(position);
+        }
+        archive.push(updated.clone());
+        if backlog_changed {
+            write_backlog(&backlog).map_err(|error| command_error(human, &error.to_string()))?;
+        }
+        write_archive(&archive).map_err(|error| command_error(human, &error.to_string()))?;
+    } else {
+        let archive_changed = if let Some(position) = archive.iter().position(|item| item.id == id)
+        {
+            archive.remove(position);
+            true
+        } else {
+            false
+        };
+        if let Some(position) = backlog.iter().position(|item| item.id == id) {
+            backlog[position] = updated.clone();
+        } else {
+            backlog.push(updated.clone());
+        }
+        write_backlog(&backlog).map_err(|error| command_error(human, &error.to_string()))?;
+        if archive_changed {
+            write_archive(&archive).map_err(|error| command_error(human, &error.to_string()))?;
+        }
+    }
+
+    print_transitioned_item(&updated, human)
+}
+
+fn print_transitioned_item(item: &Item, human: bool) -> Result<u8, String> {
+    if human {
+        println!("{}", format_item_human(item));
+    } else {
+        let json = serde_json::to_string(item)
             .map_err(|error| command_error(human, &error.to_string()))?;
         println!("{json}");
     }

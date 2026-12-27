@@ -1,4 +1,3 @@
-{"id":"I5","priority":0,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
-{"id":"I6","priority":1,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
-{"id":"I8","priority":2,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
-{"id":"I9","priority":3,"title":"Audit code, architecture, tests, docs and rules","status":"todo","tags":["audit","docs","quality"]}
+{"id":"I6","priority":0,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
+{"id":"I8","priority":1,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
+{"id":"I9","priority":2,"title":"Audit code, architecture, tests, docs and rules","status":"todo","tags":["audit","docs","quality"]}

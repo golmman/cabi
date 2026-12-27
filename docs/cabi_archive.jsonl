@@ -3,3 +3,4 @@
 {"id":"I2","priority":0,"title":"Implement validate command","status":"done","tags":["cli","validation"]}
 {"id":"I3","priority":0,"title":"Implement list and read commands","status":"done","tags":["cli"]}
 {"id":"I4","priority":0,"title":"Implement next command","status":"done","tags":["cli"]}
+{"id":"I5","priority":0,"title":"Implement transition command with archive move","status":"done","tags":["cli","storage"]}
