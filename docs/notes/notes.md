@@ -55,3 +55,7 @@ Answers:
  4. add `cabi schema`
  5. all transitions allowed. `done` readable via `cabi read`. `done` -> any moves the item from the archive to the backlog. any -> `done` moves it from the backlog to the archive
  6. fold it into each item's plan. we want a clean and tested state after each plan execution.
+
+---
+
+Perform a review: how much have we drifted from the original PRD `docs/notes/prd.md`?
