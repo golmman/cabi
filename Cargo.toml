@@ -3,6 +3,17 @@ name = "cabi"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
+description = "Minimalistic backlog item system for human/AI collaboration"
+repository = "https://github.com/golmman/cabi"
+readme = "README.md"
+keywords = ["backlog", "cli", "agents", "jsonl"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = [
+    "docs/notes",
+    "docs/plans",
+    "docs/cabi_backlog.jsonl",
+    "docs/cabi_archive.jsonl",
+]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }

@@ -26,6 +26,23 @@ fn readme_documents_cli_surface_paths_and_schema() {
 }
 
 #[test]
+fn cargo_manifest_has_crates_io_metadata() {
+    let manifest = read_doc("Cargo.toml");
+    for field in [
+        "description =",
+        "repository =",
+        "readme =",
+        "keywords =",
+        "categories =",
+    ] {
+        assert!(
+            manifest.contains(field),
+            "Cargo.toml missing crates.io metadata field {field}"
+        );
+    }
+}
+
+#[test]
 fn agents_documents_commands_validation_and_workflow_terms() {
     let agents = read_doc("AGENTS.md");
     for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
