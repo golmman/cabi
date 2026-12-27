@@ -2,9 +2,10 @@
 
 ## Result
 
-The crate metadata, packaging check and publish dry-run are complete. The
-actual crates.io publish and GitHub release are blocked on missing credentials
-and remote access, so the item is marked `blocked` rather than `done`.
+The crate metadata, packaging check, publish dry-run and crates.io publish are
+complete (the publish was run by the user on the host). The GitHub tag push
+and release are blocked on missing credentials and remote access, so the item
+is marked `blocked` rather than `done`.
 
 ## Changes
 
@@ -30,19 +31,30 @@ and remote access, so the item is marked `blocked` rather than `done`.
   33.5KiB compressed), verified compilation, then aborted upload as expected
   for a dry run.
 
+## Publish confirmation (after user published on host)
+
+* Earlier `cargo publish --allow-dirty` in this environment failed with exit
+  code 101: `error: no token found, please run 'cargo login' or use environment
+  variable CARGO_REGISTRY_TOKEN`. The user then ran `cargo publish` on the host.
+* crates.io API reports `cabi` version `0.1.0` as published
+  (`2026-12-27T12:19:33.801456Z`, `yanked: false`, publisher `golmman`, license
+  `GPL-3.0-only`, crate size 34300 bytes).
+* `cargo search cabi --limit 5` lists `cabi = "0.1.0"`.
+* `cargo install cabi --version 0.1.0 --root /tmp/cabi-install-check --force`
+  downloaded, compiled and installed `cabi v0.1.0`; the binary reports
+  `cabi 0.1.0` and lists all six subcommands.
+* The downloaded crate contains 22 expected files and its
+  `.cargo_vcs_info.json` points at commit `f16419b879e206362d7e15a941a8b148023cbaef`
+  (the published commit, also at `origin/main` over HTTPS).
+
 ## Blockers and deviations
 
-* `cargo publish --allow-dirty` failed with exit code 101:
-  `error: no token found, please run 'cargo login' or use environment variable
-  CARGO_REGISTRY_TOKEN`. No crates.io credentials are available in this
-  environment, so 0.1.0 was not published and `cargo install cabi --version
-  0.1.0` was not confirmed.
-* GitHub release steps were not performed. `git ls-remote origin HEAD` failed
-  with `Host key verification failed`, no `gh` CLI is installed, and no GitHub
-  credentials are available. No local `v0.1.0` tag was created so that the tag
-  can be placed on the actually published commit.
-* To finish I10: provide crates.io credentials (or `CARGO_REGISTRY_TOKEN`) and
-  run `cargo publish`; then create/push annotated tag `v0.1.0` and publish the
-  GitHub release with release notes covering `validate`, `next`, `list`,
-  `read`, `transition` and `schema`. No implementation changes are needed
-  beyond committing these changes.
+* Annotated tag `v0.1.0` now exists locally at the published commit
+  `f16419b`. Pushing it failed over SSH (`Host key verification failed`) and
+  HTTPS (`could not read Username for 'https://github.com'`); no `gh` CLI or
+  GitHub token is available.
+* GitHub release `v0.1.0` has not been created; the GitHub API shows no
+  releases or tags on `golmman/cabi` yet.
+* To finish I10: push local tag `v0.1.0` and create the GitHub release with
+  release notes covering `validate`, `next`, `list`, `read`, `transition` and
+  `schema`. No implementation changes are needed.
