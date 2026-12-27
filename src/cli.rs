@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
-use cabi::model::Item;
+use cabi::model::{Item, Status};
 use cabi::storage::{read_archive, read_backlog};
 use cabi::validate::validate_default;
 
@@ -69,7 +69,7 @@ impl Cli {
                 }
                 Ok(if errors.is_empty() { 0 } else { 1 })
             }
-            Command::Next => Err(command_error(human, "next: not implemented")),
+            Command::Next => run_next(human),
             Command::Read { id } => run_read(&id, human),
             Command::List => run_list(human),
             Command::Transition { id, status } => Err(command_error(
@@ -139,6 +139,25 @@ fn run_read(id: &str, human: bool) -> Result<u8, String> {
         .chain(archive)
         .find(|item| item.id == id)
         .ok_or_else(|| command_error(human, &format!("unknown item id: {id}")))?;
+    if human {
+        println!("{}", format_item_human(&item));
+    } else {
+        let json = serde_json::to_string(&item)
+            .map_err(|error| command_error(human, &error.to_string()))?;
+        println!("{json}");
+    }
+    Ok(0)
+}
+
+fn run_next(human: bool) -> Result<u8, String> {
+    let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+    let item = items
+        .into_iter()
+        .find(|item| item.priority == 0)
+        .ok_or_else(|| command_error(human, "no item with priority 0 in backlog"))?;
+    if item.status == Status::Blocked {
+        return Err(command_error(human, "blocked item cannot have priority 0"));
+    }
     if human {
         println!("{}", format_item_human(&item));
     } else {

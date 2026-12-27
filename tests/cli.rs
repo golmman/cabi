@@ -90,15 +90,14 @@ fn help_lists_all_subcommands() {
 
 #[test]
 fn human_flag_is_global() {
-    assert_stub(&cabi(&["--human", "next"]));
-    assert_stub(&cabi(&["next", "--human"]));
+    assert_stub(&cabi(&["--human", "schema"]));
+    assert_stub(&cabi(&["schema", "--human"]));
 }
 
 #[test]
 fn commands_reach_stubs() {
     assert_stub(&cabi(&["transition", "I0", "doing"]));
     assert_stub(&cabi(&["schema"]));
-    assert_stub(&cabi(&["next"]));
 }
 
 #[test]
@@ -401,5 +400,120 @@ fn list_and_read_propagate_missing_file_errors() {
     assert!(
         !stderr.trim_start().starts_with('{'),
         "expected plain text: {stderr}"
+    );
+}
+
+#[test]
+fn next_returns_priority_zero_item_as_json() {
+    for (status, title) in [("todo", "Todo next"), ("doing", "Doing next")] {
+        let dir = TempDir::new("next-json");
+        dir.write_docs(
+            &format!(
+                "{{\"id\":\"I2\",\"priority\":1,\"title\":\"Later\",\"status\":\"todo\",\"tags\":[]}}\n{{\"id\":\"I0\",\"priority\":0,\"title\":\"{title}\",\"status\":\"{status}\",\"tags\":[\"cli\"]}}\n"
+            ),
+            "",
+        );
+
+        let output = cabi_in(dir.path(), &["next"]);
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!(
+                "{{\"id\":\"I0\",\"priority\":0,\"title\":\"{title}\",\"status\":\"{status}\",\"tags\":[\"cli\"]}}\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn next_human_prints_labeled_fields() {
+    let dir = TempDir::new("next-human");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next item","status":"doing","tags":["cli","core"]}"#,
+            "\n",
+        ),
+        "",
+    );
+
+    let output = cabi_in(dir.path(), &["--human", "next"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "id: I0\npriority: 0\ntitle: Next item\nstatus: doing\ntags: cli, core\n"
+    );
+}
+
+#[test]
+fn next_errors_when_backlog_empty_or_missing_priority_zero() {
+    let dir = TempDir::new("next-no-zero");
+    dir.write_docs("", "");
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "priority 0");
+
+    dir.write_docs(
+        r#"{"id":"I0","priority":1,"title":"Not next","status":"todo","tags":[]}"#,
+        "",
+    );
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "priority 0");
+}
+
+#[test]
+fn next_errors_for_blocked_priority_zero_item() {
+    let dir = TempDir::new("next-blocked");
+    dir.write_docs(
+        r#"{"id":"I0","priority":0,"title":"Blocked","status":"blocked","tags":[]}"#,
+        "",
+    );
+
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "blocked");
+}
+
+#[test]
+fn next_propagates_missing_and_malformed_backlog_errors() {
+    let dir = TempDir::new("next-missing");
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "missing file");
+
+    dir.write_docs(r#"{"id":"I0","priority":0"#, "");
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "invalid JSON");
+
+    let human = cabi_in(dir.path(), &["--human", "next"]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&human.stderr);
+    assert!(
+        stderr.contains("invalid JSON"),
+        "unexpected stderr: {stderr}"
+    );
+    assert!(
+        !stderr.trim_start().starts_with('{'),
+        "expected plain text: {stderr}"
+    );
+}
+
+#[test]
+fn next_does_not_modify_files() {
+    let dir = TempDir::new("next-readonly");
+    let backlog = concat!(
+        r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+        "\n",
+    );
+    dir.write_docs(backlog, "");
+    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
+    let archive_before = fs::read(&archive_path).expect("read archive before");
+
+    let output = cabi_in(dir.path(), &["next"]);
+    assert!(output.status.success());
+
+    assert_eq!(
+        fs::read(&backlog_path).expect("read backlog after"),
+        backlog_before
+    );
+    assert_eq!(
+        fs::read(&archive_path).expect("read archive after"),
+        archive_before
     );
 }
