@@ -1,6 +1,8 @@
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
+use cabi::model::Item;
+use cabi::storage::{read_archive, read_backlog};
 use cabi::validate::validate_default;
 
 /// Minimalistic backlog item system for human/AI collaboration.
@@ -67,13 +69,14 @@ impl Cli {
                 }
                 Ok(if errors.is_empty() { 0 } else { 1 })
             }
-            Command::Next => Err(not_implemented("next")),
-            Command::Read { id } => Err(not_implemented(&format!("read {id}"))),
-            Command::List => Err(not_implemented("list")),
-            Command::Transition { id, status } => {
-                Err(not_implemented(&format!("transition {id} {status}")))
-            }
-            Command::Schema => Err(not_implemented("schema")),
+            Command::Next => Err(command_error(human, "next: not implemented")),
+            Command::Read { id } => run_read(&id, human),
+            Command::List => run_list(human),
+            Command::Transition { id, status } => Err(command_error(
+                human,
+                &format!("transition {id} {status}: not implemented"),
+            )),
+            Command::Schema => Err(command_error(human, "schema: not implemented")),
         }
     }
 }
@@ -85,6 +88,63 @@ struct ValidateOutput {
     errors: Option<Vec<String>>,
 }
 
-fn not_implemented(command: &str) -> String {
-    format!("{command}: not implemented")
+#[derive(Serialize)]
+struct ErrorOutput {
+    error: String,
+}
+
+fn command_error(human: bool, message: &str) -> String {
+    if human {
+        message.to_string()
+    } else {
+        serde_json::to_string(&ErrorOutput {
+            error: message.to_string(),
+        })
+        .unwrap_or_else(|_| format!("{{\"error\":\"{}\"}}", message.replace('"', "\\\"")))
+    }
+}
+
+fn format_item_human(item: &Item) -> String {
+    let tags = if item.tags.is_empty() {
+        "-".to_string()
+    } else {
+        item.tags.join(", ")
+    };
+    format!(
+        "id: {}\npriority: {}\ntitle: {}\nstatus: {}\ntags: {}",
+        item.id, item.priority, item.title, item.status, tags
+    )
+}
+
+fn run_list(human: bool) -> Result<u8, String> {
+    let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+    if human {
+        if !items.is_empty() {
+            let blocks: Vec<String> = items.iter().map(format_item_human).collect();
+            println!("{}", blocks.join("\n\n"));
+        }
+    } else {
+        let json = serde_json::to_string(&items)
+            .map_err(|error| command_error(human, &error.to_string()))?;
+        println!("{json}");
+    }
+    Ok(0)
+}
+
+fn run_read(id: &str, human: bool) -> Result<u8, String> {
+    let backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+    let archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
+    let item = backlog
+        .into_iter()
+        .chain(archive)
+        .find(|item| item.id == id)
+        .ok_or_else(|| command_error(human, &format!("unknown item id: {id}")))?;
+    if human {
+        println!("{}", format_item_human(&item));
+    } else {
+        let json = serde_json::to_string(&item)
+            .map_err(|error| command_error(human, &error.to_string()))?;
+        println!("{json}");
+    }
+    Ok(0)
 }

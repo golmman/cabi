@@ -96,10 +96,8 @@ fn human_flag_is_global() {
 
 #[test]
 fn commands_reach_stubs() {
-    assert_stub(&cabi(&["read", "I0"]));
     assert_stub(&cabi(&["transition", "I0", "doing"]));
     assert_stub(&cabi(&["schema"]));
-    assert_stub(&cabi(&["list"]));
     assert_stub(&cabi(&["next"]));
 }
 
@@ -224,4 +222,184 @@ fn validate_human_output_valid_and_invalid() {
     assert!(!stdout.trim().is_empty());
     assert!(!stdout.contains("{\"valid\""));
     assert!(stdout.contains("cabi_backlog.jsonl:1"));
+}
+
+fn assert_json_error(output: &Output, needle: &str) {
+    assert_eq!(output.status.code(), Some(1), "expected exit 1");
+    assert!(
+        output.stdout.is_empty(),
+        "expected empty stdout, got: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let value: serde_json::Value = serde_json::from_str(&stderr)
+        .unwrap_or_else(|error| panic!("stderr is not JSON ({error}): {stderr}"));
+    let message = value["error"]
+        .as_str()
+        .unwrap_or_else(|| panic!("missing error string: {stderr}"));
+    assert!(
+        message.contains(needle),
+        "expected error containing {needle:?}, got: {message}"
+    );
+}
+
+#[test]
+fn list_prints_json_array_in_file_order() {
+    let dir = TempDir::new("list-json");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I3","priority":0,"title":"First","status":"todo","tags":["cli"]}"#,
+            "\n",
+            r#"{"id":"I1","priority":2,"title":"Second","status":"doing","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+
+    let output = cabi_in(dir.path(), &["list"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            r#"[{"id":"I3","priority":0,"title":"First","status":"todo","tags":["cli"]},"#,
+            r#"{"id":"I1","priority":2,"title":"Second","status":"doing","tags":[]}]"#,
+            "\n",
+        )
+    );
+}
+
+#[test]
+fn list_human_prints_labeled_blocks() {
+    let dir = TempDir::new("list-human");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":["cli","core"]}"#,
+            "\n",
+            r#"{"id":"I1","priority":1,"title":"Second","status":"blocked","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+
+    let output = cabi_in(dir.path(), &["--human", "list"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        concat!(
+            "id: I0\n",
+            "priority: 0\n",
+            "title: First\n",
+            "status: todo\n",
+            "tags: cli, core\n",
+            "\n",
+            "id: I1\n",
+            "priority: 1\n",
+            "title: Second\n",
+            "status: blocked\n",
+            "tags: -\n",
+        )
+    );
+}
+
+#[test]
+fn list_empty_backlog_outputs_empty_array_or_nothing_in_human_mode() {
+    let dir = TempDir::new("list-empty");
+    dir.write_docs("", "");
+
+    let json = cabi_in(dir.path(), &["list"]);
+    assert!(json.status.success());
+    assert!(json.stderr.is_empty());
+    assert_eq!(String::from_utf8_lossy(&json.stdout), "[]\n");
+
+    let human = cabi_in(dir.path(), &["list", "--human"]);
+    assert!(human.status.success());
+    assert!(human.stderr.is_empty());
+    assert!(human.stdout.is_empty());
+}
+
+#[test]
+fn read_finds_items_in_backlog_and_archive() {
+    let dir = TempDir::new("read-found");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I2","priority":0,"title":"Open item","status":"doing","tags":["cli"]}"#,
+            "\n",
+        ),
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Done item","status":"done","tags":[]}"#,
+            "\n",
+        ),
+    );
+
+    let backlog = cabi_in(dir.path(), &["read", "I2"]);
+    assert!(backlog.status.success());
+    assert!(backlog.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&backlog.stdout),
+        "{\"id\":\"I2\",\"priority\":0,\"title\":\"Open item\",\"status\":\"doing\",\"tags\":[\"cli\"]}\n"
+    );
+
+    let archive = cabi_in(dir.path(), &["read", "I0"]);
+    assert!(archive.status.success());
+    assert!(archive.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&archive.stdout),
+        "{\"id\":\"I0\",\"priority\":0,\"title\":\"Done item\",\"status\":\"done\",\"tags\":[]}\n"
+    );
+
+    let human = cabi_in(dir.path(), &["--human", "read", "I0"]);
+    assert!(human.status.success());
+    assert!(human.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&human.stdout),
+        "id: I0\npriority: 0\ntitle: Done item\nstatus: done\ntags: -\n"
+    );
+}
+
+#[test]
+fn read_unknown_id_reports_json_or_human_error() {
+    let dir = TempDir::new("read-unknown");
+    dir.write_docs(
+        r#"{"id":"I2","priority":0,"title":"Open item","status":"todo","tags":[]}"#,
+        "",
+    );
+
+    let json = cabi_in(dir.path(), &["read", "I999"]);
+    assert_json_error(&json, "I999");
+
+    let human = cabi_in(dir.path(), &["--human", "read", "I999"]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&human.stderr);
+    assert!(stderr.contains("I999"), "unexpected stderr: {stderr}");
+    assert!(
+        !stderr.trim_start().starts_with('{'),
+        "expected plain text: {stderr}"
+    );
+}
+
+#[test]
+fn list_and_read_propagate_missing_file_errors() {
+    let dir = TempDir::new("list-read-missing");
+
+    let list = cabi_in(dir.path(), &["list"]);
+    assert_json_error(&list, "missing file");
+
+    let read = cabi_in(dir.path(), &["read", "I0"]);
+    assert_json_error(&read, "missing file");
+
+    let human = cabi_in(dir.path(), &["--human", "list"]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&human.stderr);
+    assert!(
+        stderr.contains("missing file"),
+        "unexpected stderr: {stderr}"
+    );
+    assert!(
+        !stderr.trim_start().starts_with('{'),
+        "expected plain text: {stderr}"
+    );
 }

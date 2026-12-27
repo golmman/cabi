@@ -1,3 +1,4 @@
 {"id":"I0","priority":0,"title":"Scaffold Rust crate and clap CLI skeleton","status":"done","tags":["core","cli"]}
 {"id":"I1","priority":0,"title":"Implement item model and JSONL backlog/archive storage","status":"done","tags":["core","storage"]}
 {"id":"I2","priority":0,"title":"Implement validate command","status":"done","tags":["cli","validation"]}
+{"id":"I3","priority":0,"title":"Implement list and read commands","status":"done","tags":["cli"]}
