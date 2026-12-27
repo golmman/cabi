@@ -15,4 +15,4 @@ Decisions:
 * Release notes live in the GitHub release; no separate changelog for 0.1.0.
 
 Non-goals:
-* Hand-written install/uninstall scripts (see I11, I13).
+* Prebuilt binaries and install scripts: deferred in I11.

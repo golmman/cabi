@@ -1,18 +1,20 @@
-# I11 Set up cargo-dist release workflow
+# I11 Set up cargo-dist release workflow (deferred)
 
-Use cargo-dist (the `dist` tool) to build and publish tagged GitHub Releases:
-prebuilt binaries, checksums, and the generated install script, from one config.
-Tag-triggered (`v*`) release workflow; no hand-written scripts.
+Deferred until users without a Rust toolchain need a prebuilt-binary install.
+For now the supported install path is `cargo install cabi` from crates.io (I10).
+
+Revisit options:
+* cargo-dist (`dist`): generates the tag-triggered GitHub Actions release
+  workflow, default target matrix, checksums, generated install script and
+  optional completions/man pages/Homebrew formula.
+* Hand-written GitHub Actions workflow: build matrix, archives, `SHA256SUMS`,
+  upload to the GitHub Release; optional small `install.sh`.
+* `cargo-binstall` compatibility comes free if release asset naming matches.
 
 Decisions:
-* cargo-dist chosen over a hand-written install script.
 * No hand-written uninstall script: the binary is stateless, so uninstall is
-  removing the binary (`cargo uninstall cabi` or `rm`); document that in I13.
-* Pragmatic/idiomatic defaults: cargo-dist's default targets and install dirs,
-  no custom platform matrix unless needed.
-* For now the supported install path stays `cargo install cabi` (Rust toolchain
-  only); the generated installer and binaries are published artifacts that can
-  be promoted later in I13.
+  removing it (`cargo uninstall cabi` or `rm`).
+* An install script only matters once prebuilt binaries exist; cargo-dist
+  generates it rather than us maintaining one.
 
-Tests folded into the item: verify the generated workflow config and that a
-dry run / CI build succeeds.
+Demoted to the bottom of the backlog with tag `later`; renumber when picked up.
