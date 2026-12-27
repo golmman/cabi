@@ -1,3 +1,4 @@
 {"id":"I11","priority":0,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
 {"id":"I10","priority":1,"title":"Publish 0.1.0 crate to crates.io","status":"blocked","tags":["release"]}
 {"id":"I12","priority":2,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
+{"id":"I15","priority":3,"title":"Publish 0.2.0 crate to crates.io","status":"blocked","tags":["release"]}
