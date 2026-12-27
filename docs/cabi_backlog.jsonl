@@ -1,9 +1,8 @@
-{"id":"I0","priority":0,"title":"Scaffold Rust crate and clap CLI skeleton","status":"todo","tags":["core","cli"]}
-{"id":"I1","priority":1,"title":"Implement item model and JSONL backlog/archive storage","status":"todo","tags":["core","storage"]}
-{"id":"I2","priority":2,"title":"Implement validate command","status":"todo","tags":["cli","validation"]}
-{"id":"I3","priority":3,"title":"Implement list and read commands","status":"todo","tags":["cli"]}
-{"id":"I4","priority":4,"title":"Implement next command","status":"todo","tags":["cli"]}
-{"id":"I5","priority":5,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
-{"id":"I6","priority":6,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
-{"id":"I8","priority":7,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
-{"id":"I9","priority":8,"title":"Project-wide audit: code, architecture, tests, docs, collaboration rules","status":"todo","tags":["audit","docs","quality"]}
+{"id":"I1","priority":0,"title":"Implement item model and JSONL backlog/archive storage","status":"todo","tags":["core","storage"]}
+{"id":"I2","priority":1,"title":"Implement validate command","status":"todo","tags":["cli","validation"]}
+{"id":"I3","priority":2,"title":"Implement list and read commands","status":"todo","tags":["cli"]}
+{"id":"I4","priority":3,"title":"Implement next command","status":"todo","tags":["cli"]}
+{"id":"I5","priority":4,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
+{"id":"I6","priority":5,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
+{"id":"I8","priority":6,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
+{"id":"I9","priority":7,"title":"Project-wide audit: code, architecture, tests, docs, collaboration rules","status":"todo","tags":["audit","docs","quality"]}
