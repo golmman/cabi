@@ -1,4 +1,7 @@
 use clap::{Parser, Subcommand};
+use serde::Serialize;
+
+use cabi::validate::validate_default;
 
 /// Minimalistic backlog item system for human/AI collaboration.
 ///
@@ -39,10 +42,31 @@ pub enum Command {
 }
 
 impl Cli {
-    pub fn run(self) -> Result<(), String> {
-        let _human = self.human;
+    pub fn run(self) -> Result<u8, String> {
+        let human = self.human;
         match self.command {
-            Command::Validate => Err(not_implemented("validate")),
+            Command::Validate => {
+                let errors = validate_default();
+                if human {
+                    if errors.is_empty() {
+                        println!("valid");
+                    } else {
+                        for error in &errors {
+                            println!("{error}");
+                        }
+                    }
+                } else {
+                    let output = ValidateOutput {
+                        valid: errors.is_empty(),
+                        errors: (!errors.is_empty())
+                            .then(|| errors.iter().map(ToString::to_string).collect()),
+                    };
+                    let json = serde_json::to_string(&output)
+                        .map_err(|error| format!("validate: {error}"))?;
+                    println!("{json}");
+                }
+                Ok(if errors.is_empty() { 0 } else { 1 })
+            }
             Command::Next => Err(not_implemented("next")),
             Command::Read { id } => Err(not_implemented(&format!("read {id}"))),
             Command::List => Err(not_implemented("list")),
@@ -52,6 +76,13 @@ impl Cli {
             Command::Schema => Err(not_implemented("schema")),
         }
     }
+}
+
+#[derive(Serialize)]
+struct ValidateOutput {
+    valid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    errors: Option<Vec<String>>,
 }
 
 fn not_implemented(command: &str) -> String {

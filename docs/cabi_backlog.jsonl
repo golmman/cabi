@@ -1,7 +1,6 @@
-{"id":"I2","priority":0,"title":"Implement validate command","status":"todo","tags":["cli","validation"]}
-{"id":"I3","priority":1,"title":"Implement list and read commands","status":"todo","tags":["cli"]}
-{"id":"I4","priority":2,"title":"Implement next command","status":"todo","tags":["cli"]}
-{"id":"I5","priority":3,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
-{"id":"I6","priority":4,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
-{"id":"I8","priority":5,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
-{"id":"I9","priority":6,"title":"Audit code, architecture, tests, docs and rules","status":"todo","tags":["audit","docs","quality"]}
+{"id":"I3","priority":0,"title":"Implement list and read commands","status":"todo","tags":["cli"]}
+{"id":"I4","priority":1,"title":"Implement next command","status":"todo","tags":["cli"]}
+{"id":"I5","priority":2,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
+{"id":"I6","priority":3,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
+{"id":"I8","priority":4,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
+{"id":"I9","priority":5,"title":"Audit code, architecture, tests, docs and rules","status":"todo","tags":["audit","docs","quality"]}
