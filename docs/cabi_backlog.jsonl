@@ -1,0 +1,5 @@
+{"id":"I10","priority":0,"title":"Publish 0.1.0 crate to crates.io","status":"todo","tags":["release"]}
+{"id":"I11","priority":1,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","ci"]}
+{"id":"I12","priority":2,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
+{"id":"I13","priority":3,"title":"Document install, upgrade and uninstall","status":"todo","tags":["docs"]}
+{"id":"I14","priority":4,"title":"Bootstrap new projects with docs template","status":"todo","tags":["docs","cli"]}
