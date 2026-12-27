@@ -12,21 +12,37 @@ user's and may be ignored except for the PRD.
 
 * The backlog is stored in `docs/cabi_backlog.jsonl`, completed items in
   `docs/cabi_archive.jsonl`.
-* Maintain it with `cabi validate`, `cabi next`, `cabi read`, `cabi list` and
-  `cabi transition` once the tool is available. Before that, edit the JSONL
-  files carefully by hand.
-* Never reuse an item id. Use the next unused id (`I0`, `I1`, ...).
+* Maintain it with the `cabi` CLI (`cargo run -- <command>` from the repository
+  or an installed `cabi` binary): `validate`, `next`, `read`, `list`,
+  `transition` and `schema`.
+* Never reuse an item id. Use the next unused id (`I0`, `I1`, ...). This
+  sequential workflow rule is maintained by hand; the validator enforces id
+  format, uniqueness and ordering, not contiguity.
 * Keep priorities unique integers; lowest number is highest priority, `0` is
   next, and priorities can be recycled (renumber as needed).
 * Status is one of `todo`, `doing`, `blocked`, `done`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
   in `docs/plans/<itemid>/`.
-* Validation rules include: valid JSON/JSONL, only the specified fields (`id`,
-  `priority`, `title`, `status`, `tags`, with `tags` defaulting to `[]`), unique
-  sequential ids from `I0`, unique priorities in the backlog, valid statuses,
-  `done` only in the archive, title at most 60 chars, and `blocked` items never
-  at priority 0.
-* CLI output is JSON by default; `--human` selects human-readable output.
+* Validation rules include: both files exist and contain no blank lines; valid
+  JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
+  defaults to `[]`); valid statuses; ids formatted as `I<digits>` without
+  leading zeros and unique across backlog and archive; title at most 60
+  characters; non-negative priorities that are unique within the backlog,
+  sorted ascending, and include priority `0` whenever the backlog is non-empty;
+  `done` only in the archive and non-`done` only in the backlog; `blocked`
+  items never at priority `0`.
+* Run `cabi validate` (or `cargo run -- validate`) after backlog edits and fix
+  errors.
+* Regenerate `docs/schema.json` after schema-affecting changes with
+  `cabi --human schema > docs/schema.json` (or via `cargo run --`).
+
+## CLI conventions
+
+* CLI output is JSON by default; `--human` (global, before or after the
+  subcommand) selects human-readable output.
+* `validate` exits `0` when valid and `1` when invalid; runtime errors exit `1`
+  with a JSON `{"error":"..."}` on stderr (or plain text with `--human`); CLI
+  usage errors exit `2`.
 
 ## Item directories
 

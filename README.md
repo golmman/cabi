@@ -17,12 +17,12 @@ Each item is one JSON object per line:
 | -------- | ------------------------------------------------------------------- |
 | id       | prefixed with `I` followed by an increasing integer (`I0`, `I1`, ...), unique, never reused |
 | priority | integer, lowest number is most important, `0` is next, unique, reusable |
-| title    | short item title                                                    |
+| title    | short item title, at most 60 characters                             |
 | status   | one of `todo`, `doing`, `blocked`, `done`                           |
 | tags     | list of strings classifying the item (milestone, type, ...)         |
 
 Detailed item descriptions, plans and reports are stored separately in
-`docs/plans/<itemid>/`.
+`docs/plans/<itemid>/`. The item schema is generated in `docs/schema.json`.
 
 ## Usage
 
@@ -35,9 +35,64 @@ cabi transition I0 doing # change item status; "done" moves it to the archive
 cabi schema              # print the JSON schema for backlog items
 ```
 
-Output is JSON by default; add `--human` for human-readable output. All commands
+Output is JSON by default; add `--human` for human-readable output. The
+`--human` flag is global and works before or after the subcommand. All commands
 except `transition` are read-only. For anything else use plain shell tools
 (`grep`, `sed`, `jq`, ...) on the JSONL files.
+
+### Output and errors
+
+* JSON output is compact and written to stdout, one line per command.
+* `--human` prints labeled fields (`id`, `priority`, `title`, `status`, `tags`);
+  list items are separated by blank lines, and an empty tag list is shown as
+  `-`.
+* `validate` prints `{"valid":true}` when the files are valid, or
+  `{"valid":false,"errors":[...]}` otherwise. With `--human` it prints `valid`
+  or one `path:line: message` (or `path: message`) error per line. It exits `0`
+  when valid and `1` when invalid.
+* `list` prints a JSON array in file order (`[]` for an empty backlog; no output
+  with `--human`). `read` searches the backlog, then the archive. `next` returns
+  the priority `0` backlog item, including `doing` items; a blocked item cannot
+  have priority `0`.
+* `transition <id> <status>` allows all status changes. Changing to the same
+  status is a successful no-op that writes nothing. Entering `done` removes the
+  item from the backlog and appends it to the archive, preserving archive order.
+  Leaving `done` removes the item from the archive and inserts it into the
+  backlog sorted by ascending priority. Non-`done` updates preserve priority,
+  title and tags.
+* `schema` prints the compact JSON schema by default or pretty-printed JSON with
+  `--human`; it matches `docs/schema.json` and reads or writes no backlog files.
+* Runtime errors (unknown id, missing or malformed files, invalid status,
+  blocked priority `0`, missing priority `0` item, I/O errors) exit `1` with
+  `{"error":"..."}` on stderr. With `--human` the error is a plain message.
+  CLI usage errors exit `2`.
+
+Regenerate the checked-in schema after schema-affecting changes with:
+
+```sh
+cabi --human schema > docs/schema.json
+```
+
+### Validation rules
+
+`cabi validate` enforces:
+
+* both `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl` exist;
+* no blank lines, and each line is valid JSON using only the fields `id`,
+  `priority`, `title`, `status`, `tags` (`tags` defaults to `[]`);
+* valid status (`todo`, `doing`, `blocked`, `done`);
+* title at most 60 characters;
+* ids have the format `I<digits>` without leading zeros and are unique across
+  backlog and archive;
+* priorities are non-negative, unique within the backlog, sorted ascending in
+  the backlog, and the backlog contains priority `0` whenever it is non-empty;
+* `done` items are only in the archive and non-`done` items only in the
+  backlog;
+* `blocked` items never have priority `0`.
+
+Sequential ids from `I0` and priority reuse/renumbering are workflow rules
+maintained by hand; validation enforces format, uniqueness and ordering, not id
+contiguity.
 
 ## For humans
 

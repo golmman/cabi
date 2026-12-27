@@ -5,3 +5,4 @@
 {"id":"I4","priority":0,"title":"Implement next command","status":"done","tags":["cli"]}
 {"id":"I5","priority":0,"title":"Implement transition command with archive move","status":"done","tags":["cli","storage"]}
 {"id":"I6","priority":0,"title":"Generate JSON schema documentation with schemars","status":"done","tags":["docs","schema"]}
+{"id":"I8","priority":0,"title":"Finalize README usage and agent instructions","status":"done","tags":["docs"]}

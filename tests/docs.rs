@@ -1,0 +1,50 @@
+use std::fs;
+use std::path::Path;
+
+fn read_doc(name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+    fs::read_to_string(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+}
+
+#[test]
+fn readme_documents_cli_surface_paths_and_schema() {
+    let readme = read_doc("README.md");
+    for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
+        assert!(
+            readme.contains(subcommand),
+            "README missing subcommand {subcommand}"
+        );
+    }
+    for token in [
+        "--human",
+        "docs/cabi_backlog.jsonl",
+        "docs/cabi_archive.jsonl",
+        "docs/schema.json",
+    ] {
+        assert!(readme.contains(token), "README missing {token}");
+    }
+}
+
+#[test]
+fn agents_documents_commands_validation_and_workflow_terms() {
+    let agents = read_doc("AGENTS.md");
+    for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
+        assert!(
+            agents.contains(subcommand),
+            "AGENTS.md missing subcommand {subcommand}"
+        );
+    }
+    for token in [
+        "--human",
+        "cabi validate",
+        "docs/plans/<itemid>/",
+        "plan<N>.md",
+        "report<N>.md",
+        "Refinement",
+        "Drafting",
+        "Execution",
+        "Brainstorming",
+    ] {
+        assert!(agents.contains(token), "AGENTS.md missing {token}");
+    }
+}
