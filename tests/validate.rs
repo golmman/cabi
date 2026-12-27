@@ -1,41 +1,11 @@
+mod common;
+
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::PathBuf;
 
 use cabi::validate::validate_files;
 
-static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock before epoch")
-            .as_nanos();
-        let counter = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "cabi-validate-test-{name}-{}-{counter}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+use common::TempDir;
 
 struct Fixture {
     dir: TempDir,
@@ -308,4 +278,34 @@ fn multiple_errors_are_collected_across_both_files() {
     assert_has(&messages, "archive.jsonl:1");
     assert_has(&messages, "archive.jsonl:2");
     assert_has(&messages, "duplicate id \"I01\"");
+}
+
+#[test]
+fn negative_priority_in_archive_is_rejected() {
+    let fixture = Fixture::new("archive-negative-priority");
+    fixture.write(
+        &format!("{}\n", item("I0", 0, "Open", "todo")),
+        &format!("{}\n", item("I1", -1, "Archived negative", "done")),
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "archive.jsonl:1");
+    assert_has(&messages, "priority must be non-negative");
+}
+
+#[test]
+fn duplicate_ids_within_archive_are_rejected() {
+    let fixture = Fixture::new("archive-duplicate-ids");
+    fixture.write(
+        &format!("{}\n", item("I0", 0, "Open", "todo")),
+        &format!(
+            "{}\n{}\n",
+            item("I1", 1, "First archived", "done"),
+            item("I1", 2, "Second archived", "done")
+        ),
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "archive.jsonl:2");
+    assert_has(&messages, "duplicate id \"I1\"");
 }

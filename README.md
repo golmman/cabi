@@ -83,16 +83,18 @@ cabi --human schema > docs/schema.json
 * valid status (`todo`, `doing`, `blocked`, `done`);
 * title at most 60 characters;
 * ids have the format `I<digits>` without leading zeros and are unique across
-  backlog and archive;
-* priorities are non-negative, unique within the backlog, sorted ascending in
-  the backlog, and the backlog contains priority `0` whenever it is non-empty;
+  backlog and archive (id ordering and contiguity are not enforced);
+* priorities are non-negative and unique within the backlog;
+* backlog priorities are sorted ascending and the backlog contains priority `0`
+  whenever it is non-empty;
 * `done` items are only in the archive and non-`done` items only in the
   backlog;
 * `blocked` items never have priority `0`.
 
 Sequential ids from `I0` and priority reuse/renumbering are workflow rules
-maintained by hand; validation enforces format, uniqueness and ordering, not id
-contiguity.
+maintained by hand; validation enforces id format and uniqueness (not id
+ordering or contiguity), plus priority uniqueness, ascending order and the
+priority-`0` requirements separately.
 
 ## For humans
 

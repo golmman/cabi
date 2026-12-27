@@ -137,14 +137,7 @@ fn run_read(id: &str, human: bool) -> Result<u8, String> {
         .chain(archive)
         .find(|item| item.id == id)
         .ok_or_else(|| command_error(human, &format!("unknown item id: {id}")))?;
-    if human {
-        println!("{}", format_item_human(&item));
-    } else {
-        let json = serde_json::to_string(&item)
-            .map_err(|error| command_error(human, &error.to_string()))?;
-        println!("{json}");
-    }
-    Ok(0)
+    print_item(&item, human)
 }
 
 fn run_next(human: bool) -> Result<u8, String> {
@@ -156,14 +149,7 @@ fn run_next(human: bool) -> Result<u8, String> {
     if item.status == Status::Blocked {
         return Err(command_error(human, "blocked item cannot have priority 0"));
     }
-    if human {
-        println!("{}", format_item_human(&item));
-    } else {
-        let json = serde_json::to_string(&item)
-            .map_err(|error| command_error(human, &error.to_string()))?;
-        println!("{json}");
-    }
-    Ok(0)
+    print_item(&item, human)
 }
 
 fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
@@ -182,7 +168,7 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
         .ok_or_else(|| command_error(human, &format!("unknown item id: {id}")))?;
 
     if found.status == new_status {
-        return print_transitioned_item(&found, human);
+        return print_item(&found, human);
     }
 
     let mut updated = found;
@@ -223,7 +209,7 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
         }
     }
 
-    print_transitioned_item(&updated, human)
+    print_item(&updated, human)
 }
 
 fn run_schema(human: bool) -> Result<u8, String> {
@@ -238,7 +224,7 @@ fn run_schema(human: bool) -> Result<u8, String> {
     Ok(0)
 }
 
-fn print_transitioned_item(item: &Item, human: bool) -> Result<u8, String> {
+fn print_item(item: &Item, human: bool) -> Result<u8, String> {
     if human {
         println!("{}", format_item_human(item));
     } else {

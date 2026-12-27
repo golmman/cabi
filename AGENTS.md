@@ -17,7 +17,7 @@ user's and may be ignored except for the PRD.
   `transition` and `schema`.
 * Never reuse an item id. Use the next unused id (`I0`, `I1`, ...). This
   sequential workflow rule is maintained by hand; the validator enforces id
-  format, uniqueness and ordering, not contiguity.
+  format and uniqueness, not id ordering or contiguity.
 * Keep priorities unique integers; lowest number is highest priority, `0` is
   next, and priorities can be recycled (renumber as needed).
 * Status is one of `todo`, `doing`, `blocked`, `done`.
@@ -26,11 +26,12 @@ user's and may be ignored except for the PRD.
 * Validation rules include: both files exist and contain no blank lines; valid
   JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
   defaults to `[]`); valid statuses; ids formatted as `I<digits>` without
-  leading zeros and unique across backlog and archive; title at most 60
-  characters; non-negative priorities that are unique within the backlog,
-  sorted ascending, and include priority `0` whenever the backlog is non-empty;
-  `done` only in the archive and non-`done` only in the backlog; `blocked`
-  items never at priority `0`.
+  leading zeros and unique across backlog and archive (id ordering and
+  contiguity are not enforced); title at most 60 characters; priorities are
+  non-negative and unique within the backlog; backlog priorities are sorted
+  ascending and include priority `0` whenever the backlog is non-empty; `done`
+  only in the archive and non-`done` only in the backlog; `blocked` items never
+  at priority `0`.
 * Run `cabi validate` (or `cargo run -- validate`) after backlog edits and fix
   errors.
 * Regenerate `docs/schema.json` after schema-affecting changes with
@@ -71,6 +72,9 @@ Rules:
 * Keep sessions and plans short.
 * Fold tests into each item's plan; keep the project clean and tested after
   every plan execution.
+* After implementing and reporting a plan, transition completed items with
+  `cabi transition <id> done` and renumber remaining priorities by hand so `0`
+  is next when needed.
 
 ## Commits
 

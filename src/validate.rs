@@ -69,14 +69,6 @@ pub fn validate_files(
             ));
         }
 
-        if item.priority < 0 {
-            errors.push(ValidationError::new(
-                backlog_path,
-                Some(*line),
-                format!("priority must be non-negative, got {}", item.priority),
-            ));
-        }
-
         if item.status == Status::Done {
             errors.push(ValidationError::new(
                 backlog_path,
@@ -139,14 +131,6 @@ pub fn validate_files(
             ));
         }
 
-        if item.priority < 0 {
-            errors.push(ValidationError::new(
-                archive_path,
-                Some(*line),
-                format!("priority must be non-negative, got {}", item.priority),
-            ));
-        }
-
         if item.status != Status::Done {
             errors.push(ValidationError::new(
                 archive_path,
@@ -155,14 +139,6 @@ pub fn validate_files(
                     "only done items are allowed in the archive, got {}",
                     item.status
                 ),
-            ));
-        }
-
-        if item.status == Status::Blocked && item.priority == 0 {
-            errors.push(ValidationError::new(
-                archive_path,
-                Some(*line),
-                "blocked items cannot have priority 0",
             ));
         }
     }
@@ -228,6 +204,14 @@ fn validate_item_common(path: &Path, line: usize, item: &Item, errors: &mut Vec<
             path,
             Some(line),
             format!("title exceeds 60 characters (got {title_len})"),
+        ));
+    }
+
+    if item.priority < 0 {
+        errors.push(ValidationError::new(
+            path,
+            Some(line),
+            format!("priority must be non-negative, got {}", item.priority),
         ));
     }
 }

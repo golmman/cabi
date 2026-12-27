@@ -1,45 +1,10 @@
+mod common;
+
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
-
-struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock before epoch")
-            .as_nanos();
-        let counter = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "cabi-cli-test-{name}-{}-{counter}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(path.join("docs")).expect("create temp docs dir");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-
-    fn write_docs(&self, backlog: &str, archive: &str) {
-        fs::write(self.path.join("docs/cabi_backlog.jsonl"), backlog).expect("write backlog");
-        fs::write(self.path.join("docs/cabi_archive.jsonl"), archive).expect("write archive");
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
+use common::TempDir;
 
 fn cabi(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_cabi"))
@@ -104,7 +69,7 @@ fn invalid_invocations_are_usage_errors() {
 
 #[test]
 fn validate_valid_files_prints_json() {
-    let dir = TempDir::new("validate-valid");
+    let dir = TempDir::with_docs("validate-valid");
     dir.write_docs(
         concat!(
             r#"{"id":"I2","priority":0,"title":"Next item","status":"todo","tags":["cli"]}"#,
@@ -127,7 +92,7 @@ fn validate_valid_files_prints_json() {
 
 #[test]
 fn validate_missing_file_fails_with_json_errors() {
-    let dir = TempDir::new("validate-missing");
+    let dir = TempDir::with_docs("validate-missing");
     fs::write(
         dir.path().join("docs/cabi_backlog.jsonl"),
         r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
@@ -150,7 +115,7 @@ fn validate_missing_file_fails_with_json_errors() {
 
 #[test]
 fn validate_syntax_and_schema_errors_are_collected() {
-    let dir = TempDir::new("validate-invalid");
+    let dir = TempDir::with_docs("validate-invalid");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
@@ -189,7 +154,7 @@ fn validate_syntax_and_schema_errors_are_collected() {
 
 #[test]
 fn validate_human_output_valid_and_invalid() {
-    let dir = TempDir::new("validate-human");
+    let dir = TempDir::with_docs("validate-human");
     dir.write_docs(
         r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
         "",
@@ -234,7 +199,7 @@ fn assert_json_error(output: &Output, needle: &str) {
 
 #[test]
 fn list_prints_json_array_in_file_order() {
-    let dir = TempDir::new("list-json");
+    let dir = TempDir::with_docs("list-json");
     dir.write_docs(
         concat!(
             r#"{"id":"I3","priority":0,"title":"First","status":"todo","tags":["cli"]}"#,
@@ -260,7 +225,7 @@ fn list_prints_json_array_in_file_order() {
 
 #[test]
 fn list_human_prints_labeled_blocks() {
-    let dir = TempDir::new("list-human");
+    let dir = TempDir::with_docs("list-human");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":["cli","core"]}"#,
@@ -294,7 +259,7 @@ fn list_human_prints_labeled_blocks() {
 
 #[test]
 fn list_empty_backlog_outputs_empty_array_or_nothing_in_human_mode() {
-    let dir = TempDir::new("list-empty");
+    let dir = TempDir::with_docs("list-empty");
     dir.write_docs("", "");
 
     let json = cabi_in(dir.path(), &["list"]);
@@ -310,7 +275,7 @@ fn list_empty_backlog_outputs_empty_array_or_nothing_in_human_mode() {
 
 #[test]
 fn read_finds_items_in_backlog_and_archive() {
-    let dir = TempDir::new("read-found");
+    let dir = TempDir::with_docs("read-found");
     dir.write_docs(
         concat!(
             r#"{"id":"I2","priority":0,"title":"Open item","status":"doing","tags":["cli"]}"#,
@@ -349,7 +314,7 @@ fn read_finds_items_in_backlog_and_archive() {
 
 #[test]
 fn read_unknown_id_reports_json_or_human_error() {
-    let dir = TempDir::new("read-unknown");
+    let dir = TempDir::with_docs("read-unknown");
     dir.write_docs(
         r#"{"id":"I2","priority":0,"title":"Open item","status":"todo","tags":[]}"#,
         "",
@@ -371,7 +336,7 @@ fn read_unknown_id_reports_json_or_human_error() {
 
 #[test]
 fn list_and_read_propagate_missing_file_errors() {
-    let dir = TempDir::new("list-read-missing");
+    let dir = TempDir::with_docs("list-read-missing");
 
     let list = cabi_in(dir.path(), &["list"]);
     assert_json_error(&list, "missing file");
@@ -396,7 +361,7 @@ fn list_and_read_propagate_missing_file_errors() {
 #[test]
 fn next_returns_priority_zero_item_as_json() {
     for (status, title) in [("todo", "Todo next"), ("doing", "Doing next")] {
-        let dir = TempDir::new("next-json");
+        let dir = TempDir::with_docs("next-json");
         dir.write_docs(
             &format!(
                 "{{\"id\":\"I2\",\"priority\":1,\"title\":\"Later\",\"status\":\"todo\",\"tags\":[]}}\n{{\"id\":\"I0\",\"priority\":0,\"title\":\"{title}\",\"status\":\"{status}\",\"tags\":[\"cli\"]}}\n"
@@ -418,7 +383,7 @@ fn next_returns_priority_zero_item_as_json() {
 
 #[test]
 fn next_human_prints_labeled_fields() {
-    let dir = TempDir::new("next-human");
+    let dir = TempDir::with_docs("next-human");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Next item","status":"doing","tags":["cli","core"]}"#,
@@ -438,7 +403,7 @@ fn next_human_prints_labeled_fields() {
 
 #[test]
 fn next_errors_when_backlog_empty_or_missing_priority_zero() {
-    let dir = TempDir::new("next-no-zero");
+    let dir = TempDir::with_docs("next-no-zero");
     dir.write_docs("", "");
     assert_json_error(&cabi_in(dir.path(), &["next"]), "priority 0");
 
@@ -451,7 +416,7 @@ fn next_errors_when_backlog_empty_or_missing_priority_zero() {
 
 #[test]
 fn next_errors_for_blocked_priority_zero_item() {
-    let dir = TempDir::new("next-blocked");
+    let dir = TempDir::with_docs("next-blocked");
     dir.write_docs(
         r#"{"id":"I0","priority":0,"title":"Blocked","status":"blocked","tags":[]}"#,
         "",
@@ -462,7 +427,7 @@ fn next_errors_for_blocked_priority_zero_item() {
 
 #[test]
 fn next_propagates_missing_and_malformed_backlog_errors() {
-    let dir = TempDir::new("next-missing");
+    let dir = TempDir::with_docs("next-missing");
     assert_json_error(&cabi_in(dir.path(), &["next"]), "missing file");
 
     dir.write_docs(r#"{"id":"I0","priority":0"#, "");
@@ -484,7 +449,7 @@ fn next_propagates_missing_and_malformed_backlog_errors() {
 
 #[test]
 fn next_does_not_modify_files() {
-    let dir = TempDir::new("next-readonly");
+    let dir = TempDir::with_docs("next-readonly");
     let backlog = concat!(
         r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
         "\n",
@@ -510,7 +475,7 @@ fn next_does_not_modify_files() {
 
 #[test]
 fn transition_non_done_status_updates_backlog_preserving_fields_and_sorting() {
-    let dir = TempDir::new("transition-non-done");
+    let dir = TempDir::with_docs("transition-non-done");
     dir.write_docs(
         concat!(
             r#"{"id":"I3","priority":2,"title":"Move me","status":"todo","tags":["cli","core"]}"#,
@@ -565,7 +530,7 @@ fn transition_non_done_status_updates_backlog_preserving_fields_and_sorting() {
 
 #[test]
 fn transition_to_done_moves_item_to_archive_and_preserves_archive_order() {
-    let dir = TempDir::new("transition-to-done");
+    let dir = TempDir::with_docs("transition-to-done");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
@@ -603,7 +568,7 @@ fn transition_to_done_moves_item_to_archive_and_preserves_archive_order() {
 
 #[test]
 fn transition_from_done_moves_item_to_sorted_backlog_with_new_status() {
-    let dir = TempDir::new("transition-from-done");
+    let dir = TempDir::with_docs("transition-from-done");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":[]}"#,
@@ -648,7 +613,7 @@ fn transition_from_done_moves_item_to_sorted_backlog_with_new_status() {
 
 #[test]
 fn transition_same_status_is_noop_and_leaves_files_unchanged() {
-    let dir = TempDir::new("transition-noop");
+    let dir = TempDir::with_docs("transition-noop");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Working","status":"doing","tags":["cli"]}"#,
@@ -697,7 +662,7 @@ fn transition_same_status_is_noop_and_leaves_files_unchanged() {
 
 #[test]
 fn transition_human_prints_labeled_fields() {
-    let dir = TempDir::new("transition-human");
+    let dir = TempDir::with_docs("transition-human");
     dir.write_docs(
         r#"{"id":"I0","priority":0,"title":"Human item","status":"todo","tags":["cli","core"]}"#,
         "",
@@ -714,7 +679,7 @@ fn transition_human_prints_labeled_fields() {
 
 #[test]
 fn transition_unknown_id_and_invalid_status_errors_leave_files_unchanged() {
-    let dir = TempDir::new("transition-errors");
+    let dir = TempDir::with_docs("transition-errors");
     dir.write_docs(
         r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
         "",
@@ -788,7 +753,7 @@ fn transition_unknown_id_and_invalid_status_errors_leave_files_unchanged() {
 
 #[test]
 fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
-    let dir = TempDir::new("transition-missing-backlog");
+    let dir = TempDir::with_docs("transition-missing-backlog");
     let archive_path = dir.path().join("docs/cabi_archive.jsonl");
     let archive = concat!(
         r#"{"id":"I9","priority":0,"title":"Archived","status":"done","tags":[]}"#,
@@ -804,7 +769,7 @@ fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
         archive
     );
 
-    let dir = TempDir::new("transition-missing-archive");
+    let dir = TempDir::with_docs("transition-missing-archive");
     let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
     let backlog = concat!(
         r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
@@ -820,7 +785,7 @@ fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
         backlog
     );
 
-    let dir = TempDir::new("transition-malformed-backlog");
+    let dir = TempDir::with_docs("transition-malformed-backlog");
     dir.write_docs(
         r#"{"id":"I0","priority":0"#,
         concat!(
@@ -845,7 +810,7 @@ fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
         archive_before
     );
 
-    let dir = TempDir::new("transition-malformed-archive");
+    let dir = TempDir::with_docs("transition-malformed-archive");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
@@ -873,7 +838,7 @@ fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
 
 #[test]
 fn schema_prints_compact_json_describing_item_without_files() {
-    let dir = TempDir::new("schema-json");
+    let dir = TempDir::with_docs("schema-json");
     fs::remove_dir_all(dir.path().join("docs")).expect("remove docs dir");
 
     let output = cabi_in(dir.path(), &["schema"]);
@@ -932,7 +897,7 @@ fn schema_prints_compact_json_describing_item_without_files() {
 
 #[test]
 fn schema_human_is_pretty_and_matches_checked_in_docs_schema() {
-    let dir = TempDir::new("schema-human");
+    let dir = TempDir::with_docs("schema-human");
     let compact = cabi_in(dir.path(), &["schema"]);
     let pretty = cabi_in(dir.path(), &["--human", "schema"]);
     assert!(compact.status.success());
@@ -959,7 +924,7 @@ fn schema_human_is_pretty_and_matches_checked_in_docs_schema() {
 
 #[test]
 fn schema_leaves_existing_backlog_files_unchanged() {
-    let dir = TempDir::new("schema-readonly");
+    let dir = TempDir::with_docs("schema-readonly");
     dir.write_docs(
         concat!(
             r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,

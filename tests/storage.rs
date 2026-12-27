@@ -1,8 +1,8 @@
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use cabi::model::{Item, Status};
 use cabi::storage::{
@@ -10,38 +10,9 @@ use cabi::storage::{
     write_archive, write_backlog, write_items_atomic,
 };
 
-static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
+use common::TempDir;
+
 static CWD_LOCK: Mutex<()> = Mutex::new(());
-
-struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock before epoch")
-            .as_nanos();
-        let counter = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "cabi-test-{name}-{}-{counter}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&path).expect("create temp dir");
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 struct CwdGuard {
     original: PathBuf,
