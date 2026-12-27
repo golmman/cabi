@@ -26,6 +26,34 @@ fn readme_documents_cli_surface_paths_and_schema() {
 }
 
 #[test]
+fn readme_documents_installation_upgrade_and_uninstall() {
+    let readme = read_doc("README.md");
+    assert!(
+        readme.contains("## Installation"),
+        "README missing Installation section"
+    );
+    for token in [
+        "cargo install cabi",
+        "cargo install --path .",
+        "cargo install --git",
+        "cargo uninstall cabi",
+    ] {
+        assert!(
+            readme.contains(token),
+            "README missing install instruction {token}"
+        );
+    }
+    assert!(
+        readme.contains("Upgrade"),
+        "README missing upgrade instructions"
+    );
+    assert!(
+        readme.contains("Uninstall"),
+        "README missing uninstall instructions"
+    );
+}
+
+#[test]
 fn cargo_manifest_has_crates_io_metadata() {
     let manifest = read_doc("Cargo.toml");
     for field in [

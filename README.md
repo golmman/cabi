@@ -24,6 +24,19 @@ Each item is one JSON object per line:
 Detailed item descriptions, plans and reports are stored separately in
 `docs/plans/<itemid>/`. The item schema is generated in `docs/schema.json`.
 
+## Installation
+
+`cabi` is installed as a single binary with Cargo and requires a Rust
+toolchain.
+
+* Primary install: `cargo install cabi`
+* Development/local install from a checkout: `cargo install --path .`
+* Install directly from git: `cargo install --git <repo>`
+* Upgrade: rerun `cargo install cabi`
+* Uninstall: `cargo uninstall cabi` or remove the binary
+
+There is no install or uninstall script.
+
 ## Usage
 
 ```sh

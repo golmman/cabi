@@ -7,3 +7,4 @@
 {"id":"I6","priority":0,"title":"Generate JSON schema documentation with schemars","status":"done","tags":["docs","schema"]}
 {"id":"I8","priority":0,"title":"Finalize README usage and agent instructions","status":"done","tags":["docs"]}
 {"id":"I9","priority":0,"title":"Audit code, architecture, tests, docs and rules","status":"done","tags":["audit","docs","quality"]}
+{"id":"I13","priority":0,"title":"Document install, upgrade and uninstall","status":"done","tags":["docs"]}

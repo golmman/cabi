@@ -1,5 +1,4 @@
-{"id":"I13","priority":0,"title":"Document install, upgrade and uninstall","status":"todo","tags":["docs"]}
-{"id":"I14","priority":1,"title":"Bootstrap new projects with docs template","status":"todo","tags":["docs","cli"]}
-{"id":"I11","priority":2,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
-{"id":"I10","priority":3,"title":"Publish 0.1.0 crate to crates.io","status":"blocked","tags":["release"]}
-{"id":"I12","priority":4,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
+{"id":"I14","priority":0,"title":"Bootstrap new projects with docs template","status":"todo","tags":["docs","cli"]}
+{"id":"I11","priority":1,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
+{"id":"I10","priority":2,"title":"Publish 0.1.0 crate to crates.io","status":"blocked","tags":["release"]}
+{"id":"I12","priority":3,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
