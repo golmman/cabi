@@ -1,7 +1,8 @@
 # I3 Implement list and read commands
 
-* `list`: all items in the backlog as JSON by default, human-readable with `--human`.
-* `read <id>`: item from backlog or archive (including `done`), JSON by default,
-  human-readable with `--human`.
-* No modification.
-* Tests folded into the plan.
+* `list`: all items in the backlog as a JSON array by default; `--human` gives
+  simple labeled text, one block per item.
+* `read <id>`: item from backlog or archive (including `done`) as a JSON object;
+  `--human` gives labeled fields.
+* Unknown id / missing file: JSON error on stderr, non-zero exit.
+* No modification. Tests folded into the plan.

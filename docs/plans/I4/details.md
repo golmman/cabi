@@ -1,7 +1,7 @@
 # I4 Implement next command
 
-* Always returns the priority 0 item from the backlog.
-* The priority 0 item may have status `doing` (work split across sessions) or
-  `todo`, never `blocked`.
-* JSON by default, human-readable with `--human`; no modification.
-* Tests folded into the plan.
+* Always returns the priority `0` item from the backlog as a JSON object;
+  `--human` gives labeled fields.
+* The priority `0` item may be `todo` or `doing`; never `blocked`. Errors if
+  the backlog is empty or has no priority `0` item.
+* No modification. Tests folded into the plan.
