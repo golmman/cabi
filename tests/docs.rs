@@ -9,7 +9,15 @@ fn read_doc(name: &str) -> String {
 #[test]
 fn readme_documents_cli_surface_paths_and_schema() {
     let readme = read_doc("README.md");
-    for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
+    for subcommand in [
+        "init",
+        "validate",
+        "next",
+        "read",
+        "list",
+        "transition",
+        "schema",
+    ] {
         assert!(
             readme.contains(subcommand),
             "README missing subcommand {subcommand}"
@@ -92,4 +100,27 @@ fn agents_documents_commands_validation_and_workflow_terms() {
     ] {
         assert!(agents.contains(token), "AGENTS.md missing {token}");
     }
+}
+
+#[test]
+fn readme_documents_init_and_manual_bootstrap_steps() {
+    let readme = read_doc("README.md");
+    assert!(readme.contains("cabi init"), "README missing cabi init");
+    assert!(
+        readme.contains("Bootstrap a project"),
+        "README missing bootstrap section"
+    );
+    for token in [
+        "AGENTS.md",
+        "docs/plans/",
+        "details.md",
+        "plan<N>.md",
+        "report<N>.md",
+    ] {
+        assert!(readme.contains(token), "README missing {token}");
+    }
+    assert!(
+        readme.contains("never overwrites"),
+        "README should state init never overwrites files"
+    );
 }

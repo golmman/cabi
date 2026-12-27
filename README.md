@@ -40,6 +40,7 @@ There is no install or uninstall script.
 ## Usage
 
 ```sh
+cabi init                # create empty backlog and archive files
 cabi validate            # check backlog and archive files, report errors
 cabi next                # show the priority 0 item
 cabi list                # list all items in the backlog
@@ -52,6 +53,19 @@ Output is JSON by default; add `--human` for human-readable output. The
 `--human` flag is global and works before or after the subcommand. All commands
 except `transition` are read-only. For anything else use plain shell tools
 (`grep`, `sed`, `jq`, ...) on the JSONL files.
+
+### Bootstrap a project
+
+Run `cabi init` in a new project to create `docs/cabi_backlog.jsonl` and
+`docs/cabi_archive.jsonl` as empty files (and `docs/` if needed). It never overwrites existing backlog or archive files; existing files are reported as
+skipped and left unchanged.
+
+The remaining setup is manual:
+
+* create `AGENTS.md` with the workflow rules for agents (see
+  [AGENTS.md](AGENTS.md) in this repository as an example);
+* create one `docs/plans/<itemid>/` directory per item with `details.md`,
+  `plan<N>.md` and, after implementation, `report<N>.md`.
 
 ### Output and errors
 
@@ -75,6 +89,10 @@ except `transition` are read-only. For anything else use plain shell tools
   title and tags.
 * `schema` prints the compact JSON schema by default or pretty-printed JSON with
   `--human`; it matches `docs/schema.json` and reads or writes no backlog files.
+* `init` prints `{"created":[...],"skipped":[...]}` in fixed order (backlog,
+  archive). With `--human` it prints `created <path>` and `skipped <path>` lines
+  and prints nothing when all files already exist. It only provisions missing
+  files and does not read or validate existing ones.
 * Runtime errors (unknown id, missing or malformed files, invalid status,
   blocked priority `0`, missing priority `0` item, I/O errors) exit `1` with
   `{"error":"..."}` on stderr. With `--human` the error is a plain message.

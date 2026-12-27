@@ -198,6 +198,37 @@ fn write_temp_file(
     }
 }
 
+/// Create missing backlog and archive files as empty files.
+///
+/// Existing files are skipped and never read or modified. Returns the paths
+/// that were created and the paths that already existed, both in fixed order
+/// (backlog, archive).
+pub fn init_backlog_files() -> Result<(Vec<PathBuf>, Vec<PathBuf>), StorageError> {
+    let docs_dir = Path::new("docs");
+    fs::create_dir_all(docs_dir).map_err(|source| StorageError::Io {
+        path: docs_dir.to_path_buf(),
+        source,
+    })?;
+
+    let mut created = Vec::new();
+    let mut skipped = Vec::new();
+    for path in [Path::new(BACKLOG_PATH), Path::new(ARCHIVE_PATH)] {
+        match OpenOptions::new().write(true).create_new(true).open(path) {
+            Ok(_) => created.push(path.to_path_buf()),
+            Err(source) if source.kind() == io::ErrorKind::AlreadyExists => {
+                skipped.push(path.to_path_buf());
+            }
+            Err(source) => {
+                return Err(StorageError::Io {
+                    path: path.to_path_buf(),
+                    source,
+                });
+            }
+        }
+    }
+    Ok((created, skipped))
+}
+
 /// Write the backlog sorted by ascending priority.
 pub fn write_backlog(items: &[Item]) -> Result<(), StorageError> {
     let mut sorted = items.to_vec();

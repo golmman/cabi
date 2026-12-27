@@ -3,7 +3,7 @@ use serde::Serialize;
 
 use cabi::model::{Item, Status};
 use cabi::schema::item_schema;
-use cabi::storage::{read_archive, read_backlog, write_archive, write_backlog};
+use cabi::storage::{init_backlog_files, read_archive, read_backlog, write_archive, write_backlog};
 use cabi::validate::validate_default;
 
 /// Minimalistic backlog item system for human/AI collaboration.
@@ -22,6 +22,8 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Create empty backlog and archive files without overwriting existing ones.
+    Init,
     /// Validate backlog and archive files.
     Validate,
     /// Show the next item to implement.
@@ -48,6 +50,7 @@ impl Cli {
     pub fn run(self) -> Result<u8, String> {
         let human = self.human;
         match self.command {
+            Command::Init => run_init(human),
             Command::Validate => {
                 let errors = validate_default();
                 if human {
@@ -77,6 +80,12 @@ impl Cli {
             Command::Schema => run_schema(human),
         }
     }
+}
+
+#[derive(Serialize)]
+struct InitOutput {
+    created: Vec<String>,
+    skipped: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -112,6 +121,35 @@ fn format_item_human(item: &Item) -> String {
         "id: {}\npriority: {}\ntitle: {}\nstatus: {}\ntags: {}",
         item.id, item.priority, item.title, item.status, tags
     )
+}
+
+fn run_init(human: bool) -> Result<u8, String> {
+    let (created, skipped) =
+        init_backlog_files().map_err(|error| command_error(human, &error.to_string()))?;
+    let created: Vec<String> = created
+        .into_iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    let skipped: Vec<String> = skipped
+        .into_iter()
+        .map(|path| path.display().to_string())
+        .collect();
+    if human {
+        if created.is_empty() {
+            return Ok(0);
+        }
+        for path in &created {
+            println!("created {path}");
+        }
+        for path in &skipped {
+            println!("skipped {path}");
+        }
+    } else {
+        let json = serde_json::to_string(&InitOutput { created, skipped })
+            .map_err(|error| command_error(human, &error.to_string()))?;
+        println!("{json}");
+    }
+    Ok(0)
 }
 
 fn run_list(human: bool) -> Result<u8, String> {

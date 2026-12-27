@@ -34,7 +34,15 @@ fn help_lists_all_subcommands() {
     let output = cabi(&["--help"]);
     assert!(output.status.success());
     let text = combined(&output);
-    for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
+    for subcommand in [
+        "init",
+        "validate",
+        "next",
+        "read",
+        "list",
+        "transition",
+        "schema",
+    ] {
         assert!(
             text.contains(subcommand),
             "missing {subcommand} in help: {text}"
@@ -950,5 +958,119 @@ fn schema_leaves_existing_backlog_files_unchanged() {
     assert_eq!(
         fs::read(&archive_path).expect("read archive after"),
         archive_before
+    );
+}
+
+#[test]
+fn init_creates_docs_and_empty_files_from_empty_directory() {
+    let dir = TempDir::new("init-empty");
+
+    let json = cabi_in(dir.path(), &["init"]);
+    assert!(json.status.success());
+    assert!(json.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&json.stdout),
+        "{\"created\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"],\"skipped\":[]}\n"
+    );
+    assert_eq!(
+        fs::read(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
+        b""
+    );
+    assert_eq!(
+        fs::read(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
+        b""
+    );
+
+    let dir = TempDir::new("init-empty-human");
+    let human = cabi_in(dir.path(), &["--human", "init"]);
+    assert!(human.status.success());
+    assert!(human.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&human.stdout),
+        "created docs/cabi_backlog.jsonl\ncreated docs/cabi_archive.jsonl\n"
+    );
+}
+
+#[test]
+fn init_rerun_skips_both_files_and_leaves_them_unchanged() {
+    let dir = TempDir::with_docs("init-idempotent");
+    dir.write_docs("backlog content\n", "archive content\n");
+    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
+    let archive_before = fs::read(&archive_path).expect("read archive before");
+
+    let json = cabi_in(dir.path(), &["init"]);
+    assert!(json.status.success());
+    assert!(json.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&json.stdout),
+        "{\"created\":[],\"skipped\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"]}\n"
+    );
+    assert_eq!(
+        fs::read(&backlog_path).expect("read backlog after"),
+        backlog_before
+    );
+    assert_eq!(
+        fs::read(&archive_path).expect("read archive after"),
+        archive_before
+    );
+
+    let human = cabi_in(dir.path(), &["init", "--human"]);
+    assert!(human.status.success());
+    assert!(human.stderr.is_empty());
+    assert!(human.stdout.is_empty());
+}
+
+#[test]
+fn init_partially_existing_files_creates_only_missing_file() {
+    let dir = TempDir::with_docs("init-partial");
+    let existing = concat!(
+        r#"{"id":"I0","priority":0,"title":"Keep me","status":"todo","tags":[]}"#,
+        "\n",
+    );
+    fs::write(dir.path().join("docs/cabi_backlog.jsonl"), existing).expect("write backlog");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+
+    let json = cabi_in(dir.path(), &["init"]);
+    assert!(json.status.success());
+    assert!(json.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&json.stdout),
+        "{\"created\":[\"docs/cabi_archive.jsonl\"],\"skipped\":[\"docs/cabi_backlog.jsonl\"]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
+        existing
+    );
+    assert_eq!(fs::read(&archive_path).expect("read archive"), b"");
+
+    let human_dir = TempDir::with_docs("init-partial-human");
+    fs::write(human_dir.path().join("docs/cabi_backlog.jsonl"), existing).expect("write backlog");
+    let human = cabi_in(human_dir.path(), &["--human", "init"]);
+    assert!(human.status.success());
+    assert!(human.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&human.stdout),
+        "created docs/cabi_archive.jsonl\nskipped docs/cabi_backlog.jsonl\n"
+    );
+}
+
+#[test]
+fn init_propagates_io_errors_as_json_or_human() {
+    let dir = TempDir::new("init-io-error");
+    fs::write(dir.path().join("docs"), "not a directory").expect("write blocker");
+
+    let json = cabi_in(dir.path(), &["init"]);
+    assert_json_error(&json, "docs");
+
+    let human = cabi_in(dir.path(), &["--human", "init"]);
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&human.stderr);
+    assert!(stderr.contains("docs"), "unexpected stderr: {stderr}");
+    assert!(
+        !stderr.trim_start().starts_with('{'),
+        "expected plain text: {stderr}"
     );
 }
