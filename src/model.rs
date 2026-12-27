@@ -2,15 +2,20 @@ use std::error::Error;
 use std::fmt;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Status of a backlog item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
+    /// Item is queued and not yet started.
     Todo,
+    /// Item is currently being worked on.
     Doing,
+    /// Item is paused and cannot be the next item (priority 0).
     Blocked,
+    /// Item is finished and stored in the archive.
     Done,
 }
 
@@ -67,13 +72,18 @@ impl FromStr for Status {
 }
 
 /// A backlog item.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
+    /// Unique item identifier, `I` followed by an integer (`I0`, `I1`, ...).
     pub id: String,
+    /// Priority where lower is more important; `0` is the next item.
     pub priority: i64,
+    /// Short item title, at most 60 characters.
     pub title: String,
+    /// Current item status.
     pub status: Status,
+    /// Tags classifying the item (defaults to an empty list).
     #[serde(default)]
     pub tags: Vec<String>,
 }

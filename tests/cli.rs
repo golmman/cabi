@@ -64,15 +64,6 @@ fn combined(output: &Output) -> String {
     )
 }
 
-fn assert_stub(output: &Output) {
-    assert_eq!(output.status.code(), Some(1), "expected exit 1");
-    let text = combined(output);
-    assert!(
-        text.contains("not implemented"),
-        "expected not implemented message, got: {text}"
-    );
-}
-
 #[test]
 fn help_lists_all_subcommands() {
     let output = cabi(&["--help"]);
@@ -90,13 +81,13 @@ fn help_lists_all_subcommands() {
 
 #[test]
 fn human_flag_is_global() {
-    assert_stub(&cabi(&["--human", "schema"]));
-    assert_stub(&cabi(&["schema", "--human"]));
-}
-
-#[test]
-fn commands_reach_stubs() {
-    assert_stub(&cabi(&["schema"]));
+    let before = cabi(&["--human", "schema"]);
+    let after = cabi(&["schema", "--human"]);
+    for output in [&before, &after] {
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+    }
+    assert_eq!(before.stdout, after.stdout);
 }
 
 #[test]
@@ -876,6 +867,123 @@ fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
     );
     assert_eq!(
         fs::read(&archive_path).expect("read archive"),
+        archive_before
+    );
+}
+
+#[test]
+fn schema_prints_compact_json_describing_item_without_files() {
+    let dir = TempDir::new("schema-json");
+    fs::remove_dir_all(dir.path().join("docs")).expect("remove docs dir");
+
+    let output = cabi_in(dir.path(), &["schema"]);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    let stdout = String::from_utf8(output.stdout).expect("stdout is UTF-8");
+    assert!(stdout.ends_with('\n'), "expected trailing newline");
+    assert_eq!(stdout.matches('\n').count(), 1, "expected one compact line");
+    assert!(!dir.path().join("docs").exists());
+
+    let schema: serde_json::Value = serde_json::from_str(&stdout).expect("valid schema JSON");
+    let properties = schema["properties"]
+        .as_object()
+        .expect("schema has properties");
+    for field in ["id", "priority", "title", "status", "tags"] {
+        assert!(
+            properties.contains_key(field),
+            "missing property {field}: {properties:?}"
+        );
+    }
+    assert_eq!(schema["additionalProperties"], false);
+
+    let status_property = &schema["properties"]["status"];
+    let status_schema = if let Some(reference) = status_property["$ref"].as_str() {
+        let pointer = reference
+            .strip_prefix('#')
+            .unwrap_or_else(|| panic!("unsupported ref: {reference}"));
+        schema
+            .pointer(pointer)
+            .unwrap_or_else(|| panic!("unresolved ref: {reference}"))
+    } else {
+        status_property
+    };
+    let mut values: Vec<String> = Vec::new();
+    if let Some(values_array) = status_schema["enum"].as_array() {
+        values.extend(
+            values_array
+                .iter()
+                .filter_map(|value| value.as_str().map(ToString::to_string)),
+        );
+    }
+    if let Some(variants) = status_schema["oneOf"].as_array() {
+        for variant in variants {
+            if let Some(value) = variant["const"].as_str() {
+                values.push(value.to_string());
+            }
+        }
+    }
+    for status in ["todo", "doing", "blocked", "done"] {
+        assert!(
+            values.iter().any(|value| value == status),
+            "missing status {status}: {values:?}"
+        );
+    }
+}
+
+#[test]
+fn schema_human_is_pretty_and_matches_checked_in_docs_schema() {
+    let dir = TempDir::new("schema-human");
+    let compact = cabi_in(dir.path(), &["schema"]);
+    let pretty = cabi_in(dir.path(), &["--human", "schema"]);
+    assert!(compact.status.success());
+    assert!(pretty.status.success());
+    assert!(pretty.stderr.is_empty());
+
+    let pretty_text = String::from_utf8(pretty.stdout.clone()).expect("stdout is UTF-8");
+    assert!(
+        pretty_text.matches('\n').count() > 1,
+        "expected indented multi-line JSON"
+    );
+    assert!(pretty_text.ends_with('\n'));
+    let compact_value: serde_json::Value =
+        serde_json::from_slice(&compact.stdout).expect("compact schema JSON");
+    let pretty_value: serde_json::Value =
+        serde_json::from_str(&pretty_text).expect("pretty schema JSON");
+    assert_eq!(compact_value, pretty_value);
+
+    let checked_in =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/schema.json"))
+            .expect("read docs/schema.json");
+    assert_eq!(pretty_text, checked_in);
+}
+
+#[test]
+fn schema_leaves_existing_backlog_files_unchanged() {
+    let dir = TempDir::new("schema-readonly");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        concat!(
+            r#"{"id":"I1","priority":0,"title":"Done","status":"done","tags":[]}"#,
+            "\n",
+        ),
+    );
+    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
+    let archive_before = fs::read(&archive_path).expect("read archive before");
+
+    let output = cabi_in(dir.path(), &["schema"]);
+    assert!(output.status.success());
+
+    assert_eq!(
+        fs::read(&backlog_path).expect("read backlog after"),
+        backlog_before
+    );
+    assert_eq!(
+        fs::read(&archive_path).expect("read archive after"),
         archive_before
     );
 }

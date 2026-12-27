@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 
 use cabi::model::{Item, Status};
+use cabi::schema::item_schema;
 use cabi::storage::{read_archive, read_backlog, write_archive, write_backlog};
 use cabi::validate::validate_default;
 
@@ -73,7 +74,7 @@ impl Cli {
             Command::Read { id } => run_read(&id, human),
             Command::List => run_list(human),
             Command::Transition { id, status } => run_transition(&id, &status, human),
-            Command::Schema => Err(command_error(human, "schema: not implemented")),
+            Command::Schema => run_schema(human),
         }
     }
 }
@@ -223,6 +224,18 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
     }
 
     print_transitioned_item(&updated, human)
+}
+
+fn run_schema(human: bool) -> Result<u8, String> {
+    let schema = item_schema().map_err(|error| command_error(human, &error.to_string()))?;
+    let json = if human {
+        serde_json::to_string_pretty(&schema)
+    } else {
+        serde_json::to_string(&schema)
+    }
+    .map_err(|error| command_error(human, &error.to_string()))?;
+    println!("{json}");
+    Ok(0)
 }
 
 fn print_transitioned_item(item: &Item, human: bool) -> Result<u8, String> {

@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "Status": {
+      "description": "Status of a backlog item.",
+      "oneOf": [
+        {
+          "const": "todo",
+          "description": "Item is queued and not yet started.",
+          "type": "string"
+        },
+        {
+          "const": "doing",
+          "description": "Item is currently being worked on.",
+          "type": "string"
+        },
+        {
+          "const": "blocked",
+          "description": "Item is paused and cannot be the next item (priority 0).",
+          "type": "string"
+        },
+        {
+          "const": "done",
+          "description": "Item is finished and stored in the archive.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A backlog item.",
+  "properties": {
+    "id": {
+      "description": "Unique item identifier, `I` followed by an integer (`I0`, `I1`, ...).",
+      "type": "string"
+    },
+    "priority": {
+      "description": "Priority where lower is more important; `0` is the next item.",
+      "format": "int64",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/Status",
+      "description": "Current item status."
+    },
+    "tags": {
+      "default": [],
+      "description": "Tags classifying the item (defaults to an empty list).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "title": {
+      "description": "Short item title, at most 60 characters.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "priority",
+    "title",
+    "status"
+  ],
+  "title": "Item",
+  "type": "object"
+}
