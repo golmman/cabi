@@ -33,3 +33,25 @@ Project goal: implement `cabi` as described here: `docs/notes/prd.md`
 * prepare a backlog according to the specification `docs/notes/prd.md`
 * propose the first items
 * discuss and align the goals
+
+---
+
+
+ Questions to align on before drafting plans
+ 1. Output format: human-readable tables/JSON? I'd suggest plain human-readable by default, and validate errors on stderr with non-zero exit. Should list/read emit JSON for scriptability  (or add --json)?
+ 2. next semantics: "highest priority item" — strictly priority 0, or lowest-priority-number item even if status is doing/blocked? Proposal: return lowest priority among todo/doing? Or strictly priority 0 per PRD wording.
+ 3. Validate rules: proposal: unique ids across backlog+archive, sequential ids starting I0, unique priorities in backlog, done only in archive, non-done only in backlog, valid status, archive sorted/append-only not required. Anything to add/remove?
+ 4. Schema exposure: PRD lists no schema command. Options: generate docs/schema.json via a test/build helper, or add a cabi schema subcommand (deviates from CLI list). Preference?
+ 5. transition: allowed transitions — any status change? Does todo -> done go directly to archive, and should done items be readable via cabi read? Proposal: same status or invalid transitions rejected, doing -> done and todo -> done both allowed? Or enforce flow?
+ 6. Should I7 be a separate item or tests folded into each item's plan?
+
+proposed items are mostly fine. for I7 see answer 6.
+Please add an item for a project wide audit/review: clean code, robust architecture, test pyramid, consistent and up to date documentation and collaboration rules.
+
+Answers:
+ 1. json output default, human readable via `-h` flag
+ 2. `next` should always show the prio 0 item. a `doing` item can be next as the work may be split over multiple sessions. a `blocked` item must never have prio 0, it must have its prio adjusted or status changed.
+ 3. good list, but also add: rules of answer 2; json/jsonl validation; all specified fields are used (tags default is empty array); no extra fields other then the specified ones are used; title has not more than 60 chars;
+ 4. add `cabi schema`
+ 5. all transitions allowed. `done` readable via `cabi read`. `done` -> any moves the item from the archive to the backlog. any -> `done` moves it from the backlog to the archive
+ 6. fold it into each item's plan. we want a clean and tested state after each plan execution.

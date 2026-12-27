@@ -5,5 +5,5 @@
 {"id":"I4","priority":4,"title":"Implement next command","status":"todo","tags":["cli"]}
 {"id":"I5","priority":5,"title":"Implement transition command with archive move","status":"todo","tags":["cli","storage"]}
 {"id":"I6","priority":6,"title":"Generate JSON schema documentation with schemars","status":"todo","tags":["docs","schema"]}
-{"id":"I7","priority":7,"title":"Add end-to-end CLI tests","status":"todo","tags":["testing"]}
-{"id":"I8","priority":8,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
+{"id":"I8","priority":7,"title":"Finalize README usage and agent instructions","status":"todo","tags":["docs"]}
+{"id":"I9","priority":8,"title":"Project-wide audit: code, architecture, tests, docs, collaboration rules","status":"todo","tags":["audit","docs","quality"]}
