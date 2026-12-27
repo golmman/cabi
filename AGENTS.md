@@ -20,6 +20,8 @@ user's and may be ignored except for the PRD.
   format and uniqueness, not id ordering or contiguity.
 * Keep priorities unique integers; lowest number is highest priority, `0` is
   next, and priorities can be recycled (renumber as needed).
+* The priority `0` item is always next; do not execute a lower-priority item
+  ahead of it.
 * Status is one of `todo`, `doing`, `blocked`, `done`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
   in `docs/plans/<itemid>/`.
