@@ -59,3 +59,18 @@ Answers:
 ---
 
 Perform a review: how much have we drifted from the original PRD `docs/notes/prd.md`?
+
+---
+
+Refinement session.
+
+**New features**
+* config file
+  * issue prefix, default: "I"
+* new state "proposed"
+  * intended use: vague ideas, stretch goals
+  * "proposed" items alwasy have priority `null`
+  * if an item has priority `null` it must be in status "proposed"
+
+**Cleanup**
+* check crate publishs and close related items accordingly
