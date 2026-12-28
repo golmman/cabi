@@ -74,3 +74,7 @@ Refinement session.
 
 **Cleanup**
 * check crate publishs and close related items accordingly
+
+---
+
+Before we continue with I18, add a new item where we perform a thorough project audit, review and cleanup.
