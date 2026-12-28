@@ -78,3 +78,11 @@ Refinement session.
 ---
 
 Before we continue with I18, add a new item where we perform a thorough project audit, review and cleanup.
+
+---
+
+Refinement session.
+
+* set I11 and I12 to "proposed" status 
+* check state of I18
+* new item: `cabi next` show
