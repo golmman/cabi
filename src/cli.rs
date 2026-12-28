@@ -1,11 +1,15 @@
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
-use cabi::config::{Config, id_format_error, load_config, validate_id};
+use std::path::{Path, PathBuf};
+
+use cabi::config::{
+    CONFIG_PATH, Config, ProjectPaths, id_format_error, load_config_from, validate_id,
+};
 use cabi::model::{Item, Status};
 use cabi::schema::item_schema;
-use cabi::storage::{init_backlog_files, read_archive, read_backlog, write_archive, write_backlog};
-use cabi::validate::validate_default;
+use cabi::storage::{init_backlog_files_at, read_items, write_archive_at, write_backlog_at};
+use cabi::validate::validate_configured;
 
 /// Minimalistic backlog item system for human/AI collaboration.
 ///
@@ -16,6 +20,10 @@ pub struct Cli {
     /// Use human-readable output instead of JSON.
     #[arg(long, global = true)]
     pub human: bool,
+
+    /// Path to the optional project config file.
+    #[arg(long, global = true, default_value = CONFIG_PATH)]
+    pub config: PathBuf,
 
     #[command(subcommand)]
     pub command: Command,
@@ -50,10 +58,11 @@ pub enum Command {
 impl Cli {
     pub fn run(self) -> Result<u8, String> {
         let human = self.human;
+        let config_path = &self.config;
         match self.command {
-            Command::Init => run_init(human),
+            Command::Init => run_init(human, config_path),
             Command::Validate => {
-                let errors = validate_default();
+                let errors = validate_configured(config_path);
                 if human {
                     if errors.is_empty() {
                         println!("valid");
@@ -74,10 +83,10 @@ impl Cli {
                 }
                 Ok(if errors.is_empty() { 0 } else { 1 })
             }
-            Command::Next => run_next(human),
-            Command::Read { id } => run_read(&id, human),
-            Command::List => run_list(human),
-            Command::Transition { id, status } => run_transition(&id, &status, human),
+            Command::Next => run_next(human, config_path),
+            Command::Read { id } => run_read(&id, human, config_path),
+            Command::List => run_list(human, config_path),
+            Command::Transition { id, status } => run_transition(&id, &status, human, config_path),
             Command::Schema => run_schema(human),
         }
     }
@@ -129,9 +138,11 @@ fn format_item_human(item: &Item) -> String {
     )
 }
 
-fn run_init(human: bool) -> Result<u8, String> {
+fn run_init(human: bool, config_path: &Path) -> Result<u8, String> {
+    let config = config_or_error(human, config_path)?;
+    let paths = ProjectPaths::from_config(&config);
     let (created, skipped) =
-        init_backlog_files().map_err(|error| command_error(human, &error.to_string()))?;
+        init_backlog_files_at(&paths).map_err(|error| command_error(human, &error.to_string()))?;
     let created: Vec<String> = created
         .into_iter()
         .map(|path| path.display().to_string())
@@ -158,8 +169,8 @@ fn run_init(human: bool) -> Result<u8, String> {
     Ok(0)
 }
 
-fn config_or_error(human: bool) -> Result<Config, String> {
-    load_config().map_err(|error| command_error(human, &error.to_string()))
+fn config_or_error(human: bool, config_path: &Path) -> Result<Config, String> {
+    load_config_from(config_path).map_err(|error| command_error(human, &error.to_string()))
 }
 
 fn check_requested_id(id: &str, prefix: &str, human: bool) -> Result<(), String> {
@@ -173,9 +184,11 @@ fn check_requested_id(id: &str, prefix: &str, human: bool) -> Result<(), String>
     }
 }
 
-fn run_list(human: bool) -> Result<u8, String> {
-    let _config = config_or_error(human)?;
-    let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+fn run_list(human: bool, config_path: &Path) -> Result<u8, String> {
+    let config = config_or_error(human, config_path)?;
+    let paths = ProjectPaths::from_config(&config);
+    let items =
+        read_items(&paths.backlog).map_err(|error| command_error(human, &error.to_string()))?;
     if human {
         if !items.is_empty() {
             let blocks: Vec<String> = items.iter().map(format_item_human).collect();
@@ -189,11 +202,14 @@ fn run_list(human: bool) -> Result<u8, String> {
     Ok(0)
 }
 
-fn run_read(id: &str, human: bool) -> Result<u8, String> {
-    let config = config_or_error(human)?;
+fn run_read(id: &str, human: bool, config_path: &Path) -> Result<u8, String> {
+    let config = config_or_error(human, config_path)?;
+    let paths = ProjectPaths::from_config(&config);
     check_requested_id(id, &config.issue_prefix, human)?;
-    let backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
-    let archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
+    let backlog =
+        read_items(&paths.backlog).map_err(|error| command_error(human, &error.to_string()))?;
+    let archive =
+        read_items(&paths.archive).map_err(|error| command_error(human, &error.to_string()))?;
     let item = backlog
         .into_iter()
         .chain(archive)
@@ -202,9 +218,11 @@ fn run_read(id: &str, human: bool) -> Result<u8, String> {
     print_item(&item, human)
 }
 
-fn run_next(human: bool) -> Result<u8, String> {
-    let _config = config_or_error(human)?;
-    let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
+fn run_next(human: bool, config_path: &Path) -> Result<u8, String> {
+    let config = config_or_error(human, config_path)?;
+    let paths = ProjectPaths::from_config(&config);
+    let items =
+        read_items(&paths.backlog).map_err(|error| command_error(human, &error.to_string()))?;
     let item = items
         .into_iter()
         .find(|item| item.priority == Some(0) && item.status != Status::Proposed)
@@ -215,15 +233,18 @@ fn run_next(human: bool) -> Result<u8, String> {
     print_item(&item, human)
 }
 
-fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
+fn run_transition(id: &str, status: &str, human: bool, config_path: &Path) -> Result<u8, String> {
     let new_status = status
         .parse::<Status>()
         .map_err(|error| command_error(human, &error.to_string()))?;
 
-    let config = config_or_error(human)?;
+    let config = config_or_error(human, config_path)?;
+    let paths = ProjectPaths::from_config(&config);
     check_requested_id(id, &config.issue_prefix, human)?;
-    let mut backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
-    let mut archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
+    let mut backlog =
+        read_items(&paths.backlog).map_err(|error| command_error(human, &error.to_string()))?;
+    let mut archive =
+        read_items(&paths.archive).map_err(|error| command_error(human, &error.to_string()))?;
 
     let found = backlog
         .iter()
@@ -262,9 +283,11 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
         }
         archive.push(updated.clone());
         if backlog_changed {
-            write_backlog(&backlog).map_err(|error| command_error(human, &error.to_string()))?;
+            write_backlog_at(&paths.backlog, &backlog)
+                .map_err(|error| command_error(human, &error.to_string()))?;
         }
-        write_archive(&archive).map_err(|error| command_error(human, &error.to_string()))?;
+        write_archive_at(&paths.archive, &archive)
+            .map_err(|error| command_error(human, &error.to_string()))?;
     } else {
         let archive_changed = if let Some(position) = archive.iter().position(|item| item.id == id)
         {
@@ -278,9 +301,11 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
         } else {
             backlog.push(updated.clone());
         }
-        write_backlog(&backlog).map_err(|error| command_error(human, &error.to_string()))?;
+        write_backlog_at(&paths.backlog, &backlog)
+            .map_err(|error| command_error(human, &error.to_string()))?;
         if archive_changed {
-            write_archive(&archive).map_err(|error| command_error(human, &error.to_string()))?;
+            write_archive_at(&paths.archive, &archive)
+                .map_err(|error| command_error(human, &error.to_string()))?;
         }
     }
 

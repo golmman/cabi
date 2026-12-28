@@ -44,6 +44,18 @@ impl TempDir {
     pub fn write_config(&self, config: &str) {
         fs::write(self.path.join("docs/cabi_config.json"), config).expect("write config");
     }
+
+    pub fn write_details(&self, item_id: &str, content: &str) {
+        let dir = self.path.join("docs/plans").join(item_id);
+        fs::create_dir_all(&dir).expect("create item plan dir");
+        fs::write(dir.join("details.md"), content).expect("write details");
+    }
+
+    pub fn write_details_at(&self, relative_item_dir: &str, content: &str) {
+        let dir = self.path.join(relative_item_dir);
+        fs::create_dir_all(&dir).expect("create item plan dir");
+        fs::write(dir.join("details.md"), content).expect("write details");
+    }
 }
 
 impl Drop for TempDir {

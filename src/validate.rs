@@ -4,9 +4,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::config::{DEFAULT_PREFIX, id_format_error, load_config, validate_id};
+use crate::config::{
+    CONFIG_PATH, DEFAULT_PREFIX, ProjectPaths, id_format_error, load_config_from, validate_id,
+};
 use crate::model::{Item, Status};
-use crate::storage::{ARCHIVE_PATH, BACKLOG_PATH};
 
 /// A validation problem found in a backlog or archive file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,22 +41,33 @@ impl std::error::Error for ValidationError {}
 /// Validate the default backlog and archive files using the configured id
 /// prefix.
 pub fn validate_default() -> Vec<ValidationError> {
+    validate_configured(CONFIG_PATH)
+}
+
+/// Validate the backlog and archive files resolved from the config at
+/// `config_path`.
+pub fn validate_configured(config_path: impl AsRef<Path>) -> Vec<ValidationError> {
+    let config_path = config_path.as_ref();
     let mut errors = Vec::new();
-    let prefix = match load_config() {
-        Ok(config) => Some(config.issue_prefix),
+    let (paths, prefix, plans) = match load_config_from(config_path) {
+        Ok(config) => {
+            let paths = ProjectPaths::from_config(&config);
+            (paths, Some(config.issue_prefix), Some(config.plans_path))
+        }
         Err(error) => {
             errors.push(ValidationError::new(
                 error.path(),
                 None,
                 error.message().to_string(),
             ));
-            None
+            (ProjectPaths::default(), None, None)
         }
     };
     errors.extend(validate_files_inner(
-        Path::new(BACKLOG_PATH),
-        Path::new(ARCHIVE_PATH),
+        &paths.backlog,
+        &paths.archive,
         prefix.as_deref(),
+        plans.as_deref(),
     ));
     errors
 }
@@ -75,13 +87,19 @@ pub fn validate_files_with_prefix(
     archive_path: impl AsRef<Path>,
     prefix: &str,
 ) -> Vec<ValidationError> {
-    validate_files_inner(backlog_path.as_ref(), archive_path.as_ref(), Some(prefix))
+    validate_files_inner(
+        backlog_path.as_ref(),
+        archive_path.as_ref(),
+        Some(prefix),
+        None,
+    )
 }
 
 fn validate_files_inner(
     backlog_path: &Path,
     archive_path: &Path,
     prefix: Option<&str>,
+    plans_path: Option<&str>,
 ) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     let backlog = parse_file(backlog_path, &mut errors);
@@ -96,6 +114,9 @@ fn validate_files_inner(
 
     for (line, item) in &backlog {
         validate_item_common(backlog_path, *line, item, prefix, &mut errors);
+        if let Some(plans_path) = plans_path {
+            validate_item_details(backlog_path, *line, item, plans_path, &mut errors);
+        }
 
         if !seen_ids.insert(item.id.as_str()) {
             errors.push(ValidationError::new(
@@ -175,6 +196,9 @@ fn validate_files_inner(
 
     for (line, item) in &archive {
         validate_item_common(archive_path, *line, item, prefix, &mut errors);
+        if let Some(plans_path) = plans_path {
+            validate_item_details(archive_path, *line, item, plans_path, &mut errors);
+        }
 
         if !seen_ids.insert(item.id.as_str()) {
             errors.push(ValidationError::new(
@@ -237,6 +261,68 @@ fn parse_file(path: &Path, errors: &mut Vec<ValidationError>) -> Vec<(usize, Ite
         }
     }
     items
+}
+
+fn validate_item_details(
+    item_path: &Path,
+    line: usize,
+    item: &Item,
+    plans_path: &str,
+    errors: &mut Vec<ValidationError>,
+) {
+    let details_path = PathBuf::from(plans_path.replace("<itemid>", &item.id)).join("details.md");
+    match fs::metadata(&details_path) {
+        Ok(metadata) if metadata.is_file() => match fs::read_to_string(&details_path) {
+            Ok(content) if !content.trim().is_empty() => {}
+            Ok(_) => errors.push(ValidationError::new(
+                item_path,
+                Some(line),
+                format!(
+                    "item {}: details file {} is blank",
+                    item.id,
+                    details_path.display()
+                ),
+            )),
+            Err(error) => errors.push(ValidationError::new(
+                item_path,
+                Some(line),
+                format!(
+                    "item {}: cannot read details file {}: {error}",
+                    item.id,
+                    details_path.display()
+                ),
+            )),
+        },
+        Ok(_) => errors.push(ValidationError::new(
+            item_path,
+            Some(line),
+            format!(
+                "item {}: details path {} is not a regular file",
+                item.id,
+                details_path.display()
+            ),
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            errors.push(ValidationError::new(
+                item_path,
+                Some(line),
+                format!(
+                    "item {}: missing details file {}",
+                    item.id,
+                    details_path.display()
+                ),
+            ));
+        }
+        Err(error) => errors.push(ValidationError::new(
+            item_path,
+            Some(line),
+            format!(
+                "item {}: cannot access details file {}: {error}",
+                item.id,
+                details_path.display()
+            ),
+        )),
+    }
 }
 
 fn validate_item_common(

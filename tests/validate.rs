@@ -568,3 +568,120 @@ fn prioritized_priority_rules_ignore_proposed_items() {
     let messages = fixture.messages();
     assert_has(&messages, "duplicate priority 0");
 }
+
+fn write_details(dir: &TempDir, item_id: &str, content: &str) {
+    let item_dir = dir.path().join("docs/plans").join(item_id);
+    fs::create_dir_all(&item_dir).expect("create item plan dir");
+    fs::write(item_dir.join("details.md"), content).expect("write details");
+}
+
+#[test]
+fn configured_validation_requires_details_for_present_items() {
+    let dir = TempDir::with_docs("validate-details-present");
+    dir.write_docs(
+        &format!(
+            "{}\n{}\n",
+            item("I0", 0, "Open", "todo"),
+            item("I1", 1, "Idea", "proposed").replace("\"priority\":1", "\"priority\":null")
+        ),
+        &format!("{}\n", item("I2", 0, "Archived", "done")),
+    );
+    write_details(&dir, "I0", "Open details.\n");
+    write_details(&dir, "I1", "Idea details.\n");
+    write_details(&dir, "I2", "Archived details.\n");
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert!(messages.is_empty(), "got: {messages:#?}");
+}
+
+#[test]
+fn missing_directory_and_blank_details_are_reported_for_backlog_and_archive() {
+    let dir = TempDir::with_docs("validate-details-errors");
+    dir.write_docs(
+        &format!(
+            "{}\n{}\n{}\n",
+            item("I0", 0, "Open", "todo"),
+            item("I1", 1, "Directory details", "todo"),
+            item("I2", 2, "Blank details", "todo")
+        ),
+        &format!("{}\n", item("I3", 0, "Archived", "done")),
+    );
+    fs::create_dir_all(dir.path().join("docs/plans/I1/details.md"))
+        .expect("create details directory");
+    write_details(&dir, "I2", " \n\t\r\n");
+    // I0 and I3 have no details file at all.
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_eq!(messages.len(), 4, "got: {messages:#?}");
+
+    assert_has(&messages, "I0");
+    assert_has(&messages, "missing details file");
+    assert_has(&messages, "docs/plans/I0/details.md");
+    assert_has(&messages, "I1");
+    assert_has(&messages, "not a regular file");
+    assert_has(&messages, "docs/plans/I1/details.md");
+    assert_has(&messages, "I2");
+    assert_has(&messages, "blank");
+    assert_has(&messages, "docs/plans/I2/details.md");
+    assert_has(&messages, "I3");
+    assert_has(&messages, "missing details file");
+    assert_has(&messages, "docs/plans/I3/details.md");
+}
+
+#[test]
+fn configured_validation_uses_custom_plans_path_for_details() {
+    let dir = TempDir::with_docs("validate-details-custom");
+    dir.write_docs(
+        &format!("{}\n", item("I0", 0, "Open", "todo")),
+        &format!("{}\n", item("I1", 0, "Archived", "done")),
+    );
+    dir.write_config(r#"{"plans_path":"work/items/<itemid>/"}"#);
+    let custom_dir = dir.path().join("work/items/I0");
+    fs::create_dir_all(&custom_dir).expect("create custom item dir");
+    fs::write(custom_dir.join("details.md"), "Custom open details.\n").expect("write details");
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "I1");
+    assert_has(&messages, "work/items/I1/details.md");
+
+    let custom_archive_dir = dir.path().join("work/items/I1");
+    fs::create_dir_all(&custom_archive_dir).expect("create custom archive dir");
+    fs::write(
+        custom_archive_dir.join("details.md"),
+        "Custom archive details.\n",
+    )
+    .expect("write details");
+    let errors = validate_default();
+    assert!(errors.is_empty(), "got: {errors:#?}");
+}
+
+#[test]
+fn invalid_path_settings_are_reported_as_validation_errors_with_other_errors() {
+    let dir = TempDir::with_docs("validate-invalid-path-config");
+    dir.write_docs(&format!("{}\n", item("I0", 0, &"a".repeat(61), "todo")), "");
+    dir.write_config(r#"{"backlog_path":"state/open.jsonl","archive_path":"state/./open.jsonl"}"#);
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/cabi_config.json");
+    assert_has(&messages, "must not resolve to the same path");
+    assert_has(&messages, "title exceeds 60 characters");
+    assert!(
+        !messages
+            .iter()
+            .any(|message| message.contains("details.md")),
+        "details checks need a valid config: {messages:#?}"
+    );
+}

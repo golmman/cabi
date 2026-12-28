@@ -176,3 +176,52 @@ fn docs_document_proposed_status_and_null_priority_rules() {
         }
     }
 }
+
+#[test]
+fn docs_document_configurable_paths_and_config_flag() {
+    for (name, doc) in [
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        for token in [
+            "backlog_path",
+            "archive_path",
+            "plans_path",
+            "docs/plans/<itemid>/",
+            "--config",
+            "docs/cabi_config.json",
+            "docs/cabi_backlog.jsonl",
+            "docs/cabi_archive.jsonl",
+        ] {
+            assert!(
+                doc.contains(token),
+                "{name} missing configurable-path documentation token {token:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn docs_document_path_validation_and_required_details_files() {
+    for (name, doc) in [
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        let normalized = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+        for token in [
+            "details.md",
+            "regular file",
+            "blank",
+            "non-empty",
+            "NUL",
+            "the same path",
+            "exactly once",
+            "item details files",
+        ] {
+            assert!(
+                normalized.contains(token),
+                "{name} missing path/details validation token {token:?}"
+            );
+        }
+    }
+}

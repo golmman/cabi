@@ -10,15 +10,25 @@ user's and may be ignored except for the PRD.
 
 ## Backlog
 
-* The backlog is stored in `docs/cabi_backlog.jsonl`, completed items in
-  `docs/cabi_archive.jsonl`.
-* Item ids use the configured prefix (default `I`) from the optional
-  `docs/cabi_config.json` (`{"issue_prefix":"I"}`), followed by digits with no
+* The backlog is stored in `docs/cabi_backlog.jsonl` and completed items in
+  `docs/cabi_archive.jsonl` by default. The optional `docs/cabi_config.json`
+  can override `backlog_path`, `archive_path` and `plans_path` (template
+  containing `<itemid>`, default `docs/plans/<itemid>/`), alongside
+  `issue_prefix`; unknown config fields are rejected. Paths are relative to the
+  current directory unless absolute. `backlog_path`, `archive_path` and the
+  selected config path must be non-empty paths with a non-empty filename
+  component; `plans_path` must be non-empty and contain `<itemid>` exactly once;
+  path settings must not contain NUL bytes and backlog/archive must not resolve
+  to the same path. Path settings are validated without requiring the files to
+  exist. Select a different config file path with the global `--config <path>`
+  option (default `docs/cabi_config.json`).
+* Item ids use the configured prefix (default `I`) followed by digits with no
   leading zeros. Accepted prefixes are non-empty strings of ASCII letters,
-  digits, `-` or `_`; unknown config fields are rejected. Changing the prefix
-  does not rename existing ids; update them by hand. Malformed or invalid config
-  is reported by `cabi validate` and commands that read backlog files; `init`
-  and `schema` do not load it.
+  digits, `-` or `_`. Changing the prefix does not rename existing ids; update
+  them by hand. Malformed or invalid config is reported by `cabi validate` and
+  commands that load config (`init`, `list`, `next`, `read`, `transition`);
+  `schema` does not load it. `init` and `schema` do not require item details
+  files.
 * Maintain it with the `cabi` CLI (`cargo run -- <command>` from the repository
   or an installed `cabi` binary): `validate`, `next`, `read`, `list`,
   `transition` and `schema`.
@@ -37,8 +47,9 @@ user's and may be ignored except for the PRD.
   archived `done` items, require non-negative integer priorities. Proposed-only
   backlogs are valid without priority `0`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
-  in `docs/plans/<itemid>/`.
-* Validation rules include: both files exist and contain no blank lines; valid
+  in `docs/plans/<itemid>/` (or the configured `plans_path`).
+* Validation rules include: configured path/name settings are valid; both files
+  exist and contain no blank lines; valid
   JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
   defaults to `[]`); valid statuses; ids formatted as `<prefix><digits>` (default
   prefix `I`) without leading zeros and unique across backlog and archive (id
@@ -48,7 +59,11 @@ user's and may be ignored except for the PRD.
   sorted ascending, include priority `0` whenever any prioritized item exists,
   and appear before proposed items (proposed items have `null` priority and
   unconstrained relative order); `done` only in the archive and non-`done` only
-  in the backlog; `blocked` items never at priority `0`.
+  in the backlog; `blocked` items never at priority `0`; every backlog and
+  archived item has a non-empty `details.md` regular file under the resolved
+  configured plans path (missing, non-file or blank-only details files are
+  validation errors naming the item and expected path). Validation collects all
+  independent config, file and details errors without modifying files.
 * `transition <id> proposed` sets priority to `null` and moves the item to the
   backlog if archived. Leaving `proposed` for another status assigns the next
   free priority after the maximum integer priority in the backlog (`0` if none),
@@ -63,15 +78,23 @@ user's and may be ignored except for the PRD.
 
 * CLI output is JSON by default; `--human` (global, before or after the
   subcommand) selects human-readable output.
+* `--config <path>` (global, before or after the subcommand) selects the
+  optional config file path; it defaults to `docs/cabi_config.json`. All
+  commands that read or write files use the resolved configured paths; `init`
+  creates the configured backlog/archive files without overwriting them, and
+  `schema` ignores config.
 * `validate` exits `0` when valid and `1` when invalid; runtime errors exit `1`
   with a JSON `{"error":"..."}` on stderr (or plain text with `--human`); CLI
   usage errors exit `2`.
 
 ## Item directories
 
-For each item create `docs/plans/<itemid>/` containing:
+For each item create `docs/plans/<itemid>/` (or the configured `plans_path`)
+containing:
 
 * item details in `details.md` (for example `docs/plans/I1/details.md`),
+  required for every backlog and archived item and validated by `cabi validate`
+  as a non-empty regular file,
 * one or more implementation plans named `plan<N>.md`,
 * a report `report<N>.md` for each implemented plan, recording challenges,
   surprises and deviations from the plan.

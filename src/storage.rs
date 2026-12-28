@@ -5,12 +5,13 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::config::{DEFAULT_ARCHIVE_PATH, DEFAULT_BACKLOG_PATH, ProjectPaths};
 use crate::model::Item;
 
-/// Path of the open backlog file, relative to the current directory.
-pub const BACKLOG_PATH: &str = "docs/cabi_backlog.jsonl";
-/// Path of the archive file, relative to the current directory.
-pub const ARCHIVE_PATH: &str = "docs/cabi_archive.jsonl";
+/// Default path of the open backlog file, relative to the current directory.
+pub const BACKLOG_PATH: &str = DEFAULT_BACKLOG_PATH;
+/// Default path of the archive file, relative to the current directory.
+pub const ARCHIVE_PATH: &str = DEFAULT_ARCHIVE_PATH;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -107,12 +108,12 @@ pub fn read_items(path: impl AsRef<Path>) -> Result<Vec<Item>, StorageError> {
 
 /// Read all items from the default backlog file.
 pub fn read_backlog() -> Result<Vec<Item>, StorageError> {
-    read_items(BACKLOG_PATH)
+    read_items(ProjectPaths::default().backlog)
 }
 
 /// Read all items from the default archive file.
 pub fn read_archive() -> Result<Vec<Item>, StorageError> {
-    read_items(ARCHIVE_PATH)
+    read_items(ProjectPaths::default().archive)
 }
 
 /// Write items as JSONL using a temporary file in the same directory and a
@@ -198,21 +199,31 @@ fn write_temp_file(
     }
 }
 
-/// Create missing backlog and archive files as empty files.
-///
-/// Existing files are skipped and never read or modified. Returns the paths
-/// that were created and the paths that already existed, both in fixed order
-/// (backlog, archive).
+/// Create missing backlog and archive files as empty files using the default
+/// paths.
 pub fn init_backlog_files() -> Result<(Vec<PathBuf>, Vec<PathBuf>), StorageError> {
-    let docs_dir = Path::new("docs");
-    fs::create_dir_all(docs_dir).map_err(|source| StorageError::Io {
-        path: docs_dir.to_path_buf(),
-        source,
-    })?;
+    init_backlog_files_at(&ProjectPaths::default())
+}
 
+/// Create missing backlog and archive files at the configured paths.
+///
+/// Existing files are skipped and never read or modified. Parent directories
+/// are created as needed. Returns the paths that were created and the paths
+/// that already existed, both in fixed order (backlog, archive).
+pub fn init_backlog_files_at(
+    paths: &ProjectPaths,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), StorageError> {
     let mut created = Vec::new();
     let mut skipped = Vec::new();
-    for path in [Path::new(BACKLOG_PATH), Path::new(ARCHIVE_PATH)] {
+    for path in [&paths.backlog, &paths.archive] {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(|source| StorageError::Io {
+                path: parent.to_path_buf(),
+                source,
+            })?;
+        }
         match OpenOptions::new().write(true).create_new(true).open(path) {
             Ok(_) => created.push(path.to_path_buf()),
             Err(source) if source.kind() == io::ErrorKind::AlreadyExists => {
@@ -233,12 +244,24 @@ pub fn init_backlog_files() -> Result<(Vec<PathBuf>, Vec<PathBuf>), StorageError
 /// (null priority) placed after all prioritized items while preserving the
 /// relative order within each group.
 pub fn write_backlog(items: &[Item]) -> Result<(), StorageError> {
+    write_backlog_at(ProjectPaths::default().backlog, items)
+}
+
+/// Write the backlog to an explicit path sorted by ascending priority, with
+/// proposed items (null priority) placed after all prioritized items while
+/// preserving the relative order within each group.
+pub fn write_backlog_at(path: impl AsRef<Path>, items: &[Item]) -> Result<(), StorageError> {
     let mut sorted = items.to_vec();
     sorted.sort_by_key(|item| (item.priority.is_none(), item.priority.unwrap_or(0)));
-    write_items_atomic(BACKLOG_PATH, &sorted)
+    write_items_atomic(path, &sorted)
 }
 
 /// Write the archive preserving the given order.
 pub fn write_archive(items: &[Item]) -> Result<(), StorageError> {
-    write_items_atomic(ARCHIVE_PATH, items)
+    write_archive_at(ProjectPaths::default().archive, items)
+}
+
+/// Write the archive to an explicit path preserving the given order.
+pub fn write_archive_at(path: impl AsRef<Path>, items: &[Item]) -> Result<(), StorageError> {
+    write_items_atomic(path, items)
 }

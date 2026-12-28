@@ -88,6 +88,8 @@ fn validate_valid_files_prints_json() {
             "\n",
         ),
     );
+    dir.write_details("I2", "Details for I2.\n");
+    dir.write_details("I0", "Details for I0.\n");
 
     let output = cabi_in(dir.path(), &["validate"]);
     assert!(output.status.success());
@@ -167,6 +169,7 @@ fn validate_human_output_valid_and_invalid() {
         r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
         "",
     );
+    dir.write_details("I0", "Details for I0.\n");
 
     let valid = cabi_in(dir.path(), &["validate", "--human"]);
     assert!(valid.status.success());
@@ -1192,7 +1195,7 @@ fn invalid_prefix_config_produces_runtime_errors_and_validation_errors() {
 }
 
 #[test]
-fn init_and_schema_ignore_malformed_or_missing_config() {
+fn schema_ignores_config_while_init_uses_config_or_defaults() {
     let fresh = TempDir::new("ignore-config-missing");
     let schema = cabi_in(fresh.path(), &["schema"]);
     assert!(schema.status.success());
@@ -1202,18 +1205,17 @@ fn init_and_schema_ignore_malformed_or_missing_config() {
     assert!(init.stderr.is_empty());
     assert!(!fresh.path().join("docs/cabi_config.json").exists());
 
-    let dir = TempDir::with_docs("ignore-config-malformed");
+    let dir = TempDir::with_docs("init-malformed-config");
     dir.write_config("{not json");
     let schema = cabi_in(dir.path(), &["schema"]);
     assert!(schema.status.success());
     assert!(schema.stderr.is_empty());
-    let init = cabi_in(dir.path(), &["init"]);
-    assert!(init.status.success());
-    assert!(init.stderr.is_empty());
+    assert_json_error(&cabi_in(dir.path(), &["init"]), "docs/cabi_config.json");
     assert_eq!(
         fs::read_to_string(dir.path().join("docs/cabi_config.json")).expect("read config"),
         "{not json"
     );
+    assert!(!dir.path().join("docs/cabi_backlog.jsonl").exists());
 }
 
 #[test]
@@ -1513,4 +1515,328 @@ fn schema_includes_proposed_status_and_nullable_priority() {
             .as_array()
             .is_some_and(|variants| variants.iter().any(|v| v["type"] == "null"));
     assert!(permits_null, "priority schema must permit null: {priority}");
+}
+
+#[test]
+fn custom_paths_work_for_all_commands_and_config_flag_is_global() {
+    let dir = TempDir::new("custom-paths");
+    fs::create_dir_all(dir.path().join("config")).expect("create config dir");
+    fs::write(
+        dir.path().join("config/cabi.json"),
+        r#"{
+            "issue_prefix": "T",
+            "backlog_path": "state/open.jsonl",
+            "archive_path": "state/closed.jsonl",
+            "plans_path": "work/items/<itemid>/"
+        }"#,
+    )
+    .expect("write custom config");
+
+    let init = cabi_in(dir.path(), &["--config", "config/cabi.json", "init"]);
+    assert!(init.status.success());
+    assert!(init.stderr.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&init.stdout),
+        "{\"created\":[\"state/open.jsonl\",\"state/closed.jsonl\"],\"skipped\":[]}\n"
+    );
+    assert!(dir.path().join("state/open.jsonl").exists());
+    assert!(dir.path().join("state/closed.jsonl").exists());
+    assert!(!dir.path().join("docs").exists());
+
+    fs::write(
+        dir.path().join("state/open.jsonl"),
+        concat!(
+            r#"{"id":"T0","priority":0,"title":"Custom item","status":"todo","tags":["x"]}"#,
+            "\n",
+        ),
+    )
+    .expect("write custom backlog");
+    fs::write(
+        dir.path().join("state/closed.jsonl"),
+        concat!(
+            r#"{"id":"T9","priority":0,"title":"Old item","status":"done","tags":[]}"#,
+            "\n",
+        ),
+    )
+    .expect("write custom archive");
+    dir.write_details_at("work/items/T0", "Custom details for T0.\n");
+    dir.write_details_at("work/items/T9", "Custom details for T9.\n");
+
+    let validate = cabi_in(dir.path(), &["validate", "--config", "config/cabi.json"]);
+    assert!(validate.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&validate.stdout),
+        "{\"valid\":true}\n"
+    );
+
+    let list = cabi_in(dir.path(), &["--config", "config/cabi.json", "list"]);
+    assert!(list.status.success());
+    assert!(
+        String::from_utf8_lossy(&list.stdout).contains(r#""id":"T0""#),
+        "unexpected list: {}",
+        String::from_utf8_lossy(&list.stdout)
+    );
+
+    let next = cabi_in(dir.path(), &["next", "--config", "config/cabi.json"]);
+    assert!(next.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&next.stdout),
+        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"todo\",\"tags\":[\"x\"]}\n"
+    );
+
+    let read = cabi_in(dir.path(), &["--config", "config/cabi.json", "read", "T9"]);
+    assert!(read.status.success());
+    assert!(
+        String::from_utf8_lossy(&read.stdout).contains(r#""status":"done""#),
+        "unexpected read: {}",
+        String::from_utf8_lossy(&read.stdout)
+    );
+
+    let transition = cabi_in(
+        dir.path(),
+        &["--config", "config/cabi.json", "transition", "T0", "done"],
+    );
+    assert!(transition.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&transition.stdout),
+        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"done\",\"tags\":[\"x\"]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("state/open.jsonl")).expect("read backlog"),
+        ""
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("state/closed.jsonl")).expect("read archive"),
+        concat!(
+            r#"{"id":"T9","priority":0,"title":"Old item","status":"done","tags":[]}"#,
+            "\n",
+            r#"{"id":"T0","priority":0,"title":"Custom item","status":"done","tags":["x"]}"#,
+            "\n",
+        )
+    );
+    assert!(!dir.path().join("docs").exists());
+}
+
+#[test]
+fn init_with_custom_paths_never_overwrites_and_custom_config_errors_use_config_path() {
+    let dir = TempDir::new("custom-init-partial");
+    fs::create_dir_all(dir.path().join("meta")).expect("create meta dir");
+    fs::write(
+        dir.path().join("meta/cabi.json"),
+        r#"{"backlog_path":"data/nested/open.jsonl","archive_path":"data/nested/closed.jsonl"}"#,
+    )
+    .expect("write config");
+    fs::create_dir_all(dir.path().join("data/nested")).expect("create data dir");
+    fs::write(dir.path().join("data/nested/open.jsonl"), "keep me\n").expect("write backlog");
+
+    let first = cabi_in(dir.path(), &["--config", "meta/cabi.json", "init"]);
+    assert!(first.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&first.stdout),
+        "{\"created\":[\"data/nested/closed.jsonl\"],\"skipped\":[\"data/nested/open.jsonl\"]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("data/nested/open.jsonl")).expect("read backlog"),
+        "keep me\n"
+    );
+
+    fs::write(dir.path().join("meta/cabi.json"), "{bad").expect("write malformed config");
+    let list = cabi_in(dir.path(), &["--config", "meta/cabi.json", "list"]);
+    assert_json_error(&list, "meta/cabi.json");
+
+    let human = cabi_in(
+        dir.path(),
+        &["--config", "meta/cabi.json", "--human", "init"],
+    );
+    assert_eq!(human.status.code(), Some(1));
+    assert!(human.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&human.stderr);
+    assert!(
+        stderr.contains("meta/cabi.json"),
+        "unexpected stderr: {stderr}"
+    );
+
+    let validate = cabi_in(dir.path(), &["--config", "meta/cabi.json", "validate"]);
+    assert_eq!(validate.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&validate.stdout).expect("validate stdout JSON");
+    assert_eq!(value["valid"], false);
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors.iter().any(|error| error
+            .as_str()
+            .is_some_and(|text| text.contains("meta/cabi.json"))),
+        "expected custom config path in validation errors, got: {errors:?}"
+    );
+}
+
+#[test]
+fn schema_ignores_custom_config_path_and_missing_custom_config_uses_defaults() {
+    let dir = TempDir::new("custom-config-defaults");
+    fs::create_dir_all(dir.path().join("meta")).expect("create meta dir");
+    fs::write(dir.path().join("meta/bad.json"), "{bad").expect("write malformed config");
+
+    let schema = cabi_in(dir.path(), &["--config", "meta/bad.json", "schema"]);
+    assert!(schema.status.success());
+    assert!(schema.stderr.is_empty());
+
+    let init = cabi_in(dir.path(), &["--config", "meta/missing.json", "init"]);
+    assert!(init.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&init.stdout),
+        "{\"created\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"],\"skipped\":[]}\n"
+    );
+    assert!(!dir.path().join("meta/missing.json").exists());
+}
+
+#[test]
+fn validate_reports_errors_at_configured_paths() {
+    let dir = TempDir::new("custom-validate-errors");
+    fs::create_dir_all(dir.path().join("state")).expect("create state dir");
+    fs::write(
+        dir.path().join("cabi.json"),
+        r#"{"backlog_path":"state/open.jsonl","archive_path":"state/closed.jsonl"}"#,
+    )
+    .expect("write config");
+    fs::write(dir.path().join("state/open.jsonl"), "{bad\n").expect("write bad backlog");
+    fs::write(dir.path().join("state/closed.jsonl"), "").expect("write archive");
+
+    let output = cabi_in(dir.path(), &["--config", "cabi.json", "validate"]);
+    assert_eq!(output.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("validate stdout JSON");
+    assert_eq!(value["valid"], false);
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors.iter().any(|error| error
+            .as_str()
+            .is_some_and(|text| text.contains("state/open.jsonl"))),
+        "expected configured backlog path in errors, got: {errors:?}"
+    );
+}
+
+#[test]
+fn validate_requires_non_empty_regular_details_files_for_all_items() {
+    let dir = TempDir::with_docs("validate-details-cli");
+    dir.write_docs(
+        r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
+        r#"{"id":"I1","priority":0,"title":"Archived","status":"done","tags":[]}"#,
+    );
+
+    // init and schema do not require details files.
+    let init = cabi_in(dir.path(), &["init"]);
+    assert!(init.status.success());
+    let schema = cabi_in(dir.path(), &["schema"]);
+    assert!(schema.status.success());
+
+    let missing = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(missing.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&missing.stdout).expect("validate stdout JSON");
+    let errors = value["errors"].as_array().expect("errors array");
+    for needle in [
+        "I0",
+        "docs/plans/I0/details.md",
+        "I1",
+        "docs/plans/I1/details.md",
+        "missing details file",
+    ] {
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.as_str().is_some_and(|text| text.contains(needle))),
+            "expected error containing {needle:?}, got: {errors:?}"
+        );
+    }
+
+    dir.write_details("I0", "Open details.\n");
+    dir.write_details("I1", "\n \t\r\n");
+    let blank = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(blank.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&blank.stdout).expect("validate stdout JSON");
+    let errors = value["errors"].as_array().expect("errors array");
+    assert_eq!(errors.len(), 1, "got: {errors:?}");
+    assert!(errors[0].as_str().expect("error string").contains("blank"));
+    assert!(
+        errors[0]
+            .as_str()
+            .expect("error string")
+            .contains("docs/plans/I1/details.md")
+    );
+
+    fs::remove_file(dir.path().join("docs/plans/I1/details.md")).expect("remove details file");
+    fs::create_dir(dir.path().join("docs/plans/I1/details.md")).expect("create details dir");
+    let non_file = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(non_file.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&non_file.stdout).expect("validate stdout JSON");
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors.iter().any(|error| error
+            .as_str()
+            .is_some_and(|text| text.contains("not a regular file"))),
+        "got: {errors:?}"
+    );
+
+    fs::remove_dir(dir.path().join("docs/plans/I1/details.md")).expect("remove details dir");
+    dir.write_details("I1", "Archived details.\n");
+    let valid = cabi_in(dir.path(), &["validate"]);
+    assert!(valid.status.success());
+    assert_eq!(String::from_utf8_lossy(&valid.stdout), "{\"valid\":true}\n");
+}
+
+#[test]
+fn invalid_path_config_fails_validate_and_file_commands_while_schema_ignores_config() {
+    let dir = TempDir::with_docs("invalid-path-config-cli");
+    dir.write_docs(
+        r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+        "",
+    );
+    dir.write_details("I0", "Details.\n");
+    dir.write_config(r#"{"backlog_path":"state/open.jsonl","archive_path":"state/./open.jsonl"}"#);
+
+    for args in [
+        vec!["validate"],
+        vec!["list"],
+        vec!["next"],
+        vec!["read", "I0"],
+        vec!["transition", "I0", "doing"],
+        vec!["init"],
+    ] {
+        let output = cabi_in(dir.path(), &args);
+        if args == ["validate"] {
+            assert_eq!(output.status.code(), Some(1));
+            let value: serde_json::Value =
+                serde_json::from_slice(&output.stdout).expect("validate stdout JSON");
+            assert_eq!(value["valid"], false);
+            let errors = value["errors"].as_array().expect("errors array");
+            assert!(
+                errors.iter().any(|error| error
+                    .as_str()
+                    .is_some_and(|text| text.contains("must not resolve to the same path"))),
+                "got: {errors:?}"
+            );
+        } else {
+            assert_json_error(&output, "must not resolve to the same path");
+        }
+    }
+
+    let schema = cabi_in(dir.path(), &["schema"]);
+    assert!(schema.status.success());
+    assert!(schema.stderr.is_empty());
+
+    dir.write_config(r#"{"plans_path":"docs/plans/"}"#);
+    let validate = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(validate.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&validate.stdout).expect("validate stdout JSON");
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error.as_str().is_some_and(|text| text.contains("<itemid>"))),
+        "got: {errors:?}"
+    );
+    assert_json_error(&cabi_in(dir.path(), &["list"]), "<itemid>");
 }

@@ -15,3 +15,5 @@
 {"id":"I17","priority":0,"title":"Add proposed status with null priority","status":"done","tags":["core","workflow","v0.3.0"]}
 {"id":"I19","priority":0,"title":"Perform thorough project audit, review and cleanup","status":"done","tags":["audit","quality","v0.3.0"]}
 {"id":"I18","priority":0,"title":"Prepare 0.3.0 cargo publish","status":"done","tags":["release","v0.3.0"]}
+{"id":"I20","priority":0,"title":"Configure backlog, archive, config and plans paths","status":"done","tags":["config","paths","cli","v0.4.0"]}
+{"id":"I21","priority":0,"title":"Validate configured paths and item details files","status":"done","tags":["validation","config","plans","v0.4.0"]}

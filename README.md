@@ -6,7 +6,7 @@ agents maintain the backlog as plain JSONL files in `docs/`.
 
 ## How it works
 
-The backlog lives in two files:
+The backlog lives in two files (configurable, defaults shown):
 
 * `docs/cabi_backlog.jsonl` - open items (status `todo`, `doing`, `blocked`, `proposed`)
 * `docs/cabi_archive.jsonl` - completed items (status `done`)
@@ -22,28 +22,52 @@ Each item is one JSON object per line:
 | tags     | list of strings classifying the item (milestone, type, ...)         |
 
 Detailed item descriptions, plans and reports are stored separately in
-`docs/plans/<itemid>/`. The item schema is generated in `docs/schema.json`.
+`docs/plans/<itemid>/` by default (configurable via `plans_path`). The item
+schema is generated in `docs/schema.json`.
 
 ## Configuration
 
-Projects can optionally customize the item id prefix with
-`docs/cabi_config.json`, alongside the backlog and archive files:
+Projects can optionally customize the item id prefix and file locations with
+`docs/cabi_config.json`:
 
 ```json
-{"issue_prefix": "I"}
+{
+  "issue_prefix": "I",
+  "backlog_path": "docs/cabi_backlog.jsonl",
+  "archive_path": "docs/cabi_archive.jsonl",
+  "plans_path": "docs/plans/<itemid>/"
+}
 ```
 
 * `issue_prefix` defaults to `I` when the file or the field is missing, so
-  existing projects need no migration.
-* Accepted values are non-empty strings containing only ASCII letters, digits,
-  `-` or `_`.
+  existing projects need no migration. Accepted values are non-empty strings
+  containing only ASCII letters, digits, `-` or `_`.
+* `backlog_path` defaults to `docs/cabi_backlog.jsonl`.
+* `archive_path` defaults to `docs/cabi_archive.jsonl`.
+* `plans_path` is the item plans directory template and defaults to
+  `docs/plans/<itemid>/`; `<itemid>` is replaced with each item's id. `cabi`
+  itself does not create or modify plan files, but tooling and agents use the
+  configured location.
+* Paths are relative to the current directory unless absolute.
+* `backlog_path`, `archive_path` and the selected config path must be non-empty
+  paths with a non-empty filename component. `plans_path` must be non-empty and
+  contain the `<itemid>` placeholder exactly once. Path settings must not
+  contain NUL bytes, and `backlog_path` and `archive_path` must not resolve to
+  the same path. These settings are validated without requiring the files to
+  exist. The planned details files are also not required by `init` or
+  `schema`.
 * Unknown fields are rejected.
+* The config file itself defaults to `docs/cabi_config.json`. Select another
+  location with the global `--config <path>` option (before or after the
+  subcommand), for example `cabi --config config/cabi.json validate`. A missing
+  config file at the selected path is treated as an empty config with defaults.
 * The file is optional and hand-written; `cabi init` does not create it.
 * Changing the prefix does not rename existing items; update ids by hand.
-* Malformed config, unknown fields, read errors and invalid prefixes are
-  reported as validation errors by `cabi validate` and as runtime errors by
-  commands that read backlog or archive files. `cabi init` and `cabi schema` do
-  not load the config.
+* Malformed config, unknown fields, read errors, invalid prefixes and invalid
+  path/name settings are reported as validation errors by `cabi validate` and
+  as runtime errors by commands that load config (`init`, `list`, `next`,
+  `read`, `transition`). `cabi schema` does not load config and `cabi init`
+  does not require item details files.
 
 ## Installation
 
@@ -68,18 +92,23 @@ cabi list                # list all items in the backlog
 cabi read I0             # show an item from backlog or archive
 cabi transition I0 doing # change item status; "done" moves it to the archive
 cabi schema              # print the JSON schema for backlog items
+cabi --config my.json validate # use a custom config file path
 ```
 
 Output is JSON by default; add `--human` for human-readable output. The
-`--human` flag is global and works before or after the subcommand. All commands
-except `init` and `transition` are read-only. For anything else use plain shell
-tools (`grep`, `sed`, `jq`, ...) on the JSONL files.
+`--human` and `--config` flags are global and work before or after the
+subcommand. All commands except `init` and `transition` are read-only. For
+anything else use plain shell tools (`grep`, `sed`, `jq`, ...) on the JSONL
+files.
 
 ### Bootstrap a project
 
-Run `cabi init` in a new project to create `docs/cabi_backlog.jsonl` and
-`docs/cabi_archive.jsonl` as empty files (and `docs/` if needed). It never overwrites existing backlog or archive files; existing files are reported as
-skipped and left unchanged.
+Run `cabi init` in a new project to create the configured backlog and archive
+files (default `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl`) as
+empty files, creating parent directories as needed. `init` loads the selected
+config (or defaults when it is missing), does not create the config file, and
+never overwrites existing backlog or archive files; existing files are reported
+as skipped and left unchanged.
 
 The remaining setup is manual:
 
@@ -116,7 +145,7 @@ The remaining setup is manual:
 * `schema` prints the compact JSON schema by default or pretty-printed JSON with
   `--human`; it matches `docs/schema.json` and reads or writes no backlog files.
 * `init` prints `{"created":[...],"skipped":[...]}` in fixed order (backlog,
-  archive). With `--human` it prints `created <path>` and `skipped <path>` lines
+  archive) using the configured paths. With `--human` it prints `created <path>` and `skipped <path>` lines
   and prints nothing when all files already exist. It only provisions missing
   files and does not read or validate existing ones.
 * Runtime errors (unknown id, missing or malformed files, invalid or malformed
@@ -135,7 +164,9 @@ cabi --human schema > docs/schema.json
 
 `cabi validate` enforces:
 
-* both `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl` exist;
+* the configured path/name settings are valid (see Configuration above);
+* both the configured backlog and archive files (defaults
+  `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl`) exist;
 * no blank lines, and each line is valid JSON using only the fields `id`,
   `priority`, `title`, `status`, `tags` (`tags` defaults to `[]`);
 * valid status (`todo`, `doing`, `blocked`, `proposed`, `done`);
@@ -153,7 +184,15 @@ cabi --human schema > docs/schema.json
   `0`;
 * `done` items are only in the archive and non-`done` items only in the
   backlog, so proposed items are never archived;
-* `blocked` items never have priority `0`.
+* `blocked` items never have priority `0`;
+* every item in the backlog and archive has a short, non-empty `details.md` as
+  a regular file under the configured plans path (resolved by replacing
+  `<itemid>` with the item id); missing, non-file or blank-only details files
+  are reported with the item id and expected path.
+
+Validation collects all independent config, backlog, archive and item-details
+errors it can find without modifying files. `cabi init` and `cabi schema` do
+not require item details files.
 
 Sequential ids from `<prefix>0` (default `I0`) and priority reuse/renumbering
 are workflow rules maintained by hand; validation enforces id format and
