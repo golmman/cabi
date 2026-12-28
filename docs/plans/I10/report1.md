@@ -58,3 +58,10 @@ is marked `blocked` rather than `done`.
 * To finish I10: push local tag `v0.1.0` and create the GitHub release with
   release notes covering `validate`, `next`, `list`, `read`, `transition` and
   `schema`. No implementation changes are needed.
+
+## Refinement update (2026-12-28)
+
+* crates.io sparse index shows `cabi` 0.1.0 published at
+  `2026-12-27T12:19:33Z`, `yanked: false`.
+* GitHub tag `v0.1.0` exists at `f16419b`; GitHub release entry is still absent.
+* The crate publish is confirmed, so I10 is closed as done.

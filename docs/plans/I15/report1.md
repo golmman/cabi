@@ -44,3 +44,10 @@ on missing credentials, so `I15` is marked `blocked`.
 * To finish after supplying credentials:
   `cargo publish`, `git push origin v0.2.0`, then create GitHub release
   `v0.2.0` with the notes above and transition `I15` to `done`.
+
+## Refinement update (2026-12-28)
+
+* crates.io sparse index shows `cabi` 0.2.0 published at
+  `2026-12-27T14:07:46Z`, `yanked: false`.
+* GitHub tag `v0.2.0` exists at `ad1515d`; GitHub release entry is still absent.
+* The crate publish is confirmed, so I15 is closed as done.

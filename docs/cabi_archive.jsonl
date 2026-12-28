@@ -9,3 +9,5 @@
 {"id":"I9","priority":0,"title":"Audit code, architecture, tests, docs and rules","status":"done","tags":["audit","docs","quality"]}
 {"id":"I13","priority":0,"title":"Document install, upgrade and uninstall","status":"done","tags":["docs"]}
 {"id":"I14","priority":0,"title":"Bootstrap new projects with docs template","status":"done","tags":["docs","cli"]}
+{"id":"I10","priority":1,"title":"Publish 0.1.0 crate to crates.io","status":"done","tags":["release"]}
+{"id":"I15","priority":3,"title":"Publish 0.2.0 crate to crates.io","status":"done","tags":["release"]}
