@@ -135,3 +135,13 @@ New proposed features:
   * path for plans, default `docs/plans/<itemid>/`
 * validate paths and names
   * an item must have at least a short `<itempath>/<itemid>/details.md`
+
+---
+
+Todos for Release 0.5.0
+
+* make `--human` behaviour the default, `--json` for json output
+* `cabi list` shows a markdown table with aligned columns
+  * shows no tags
+* general project review, audit, cleanup
+* publish preparations (actual publish is done by user)
