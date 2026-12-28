@@ -1,3 +1,4 @@
-{"id":"I18","priority":0,"title":"Prepare 0.3.0 cargo publish","status":"todo","tags":["release","v0.3.0"]}
-{"id":"I12","priority":1,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
-{"id":"I11","priority":2,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
+{"id":"I19","priority":0,"title":"Perform thorough project audit, review and cleanup","status":"todo","tags":["audit","quality","v0.3.0"]}
+{"id":"I18","priority":1,"title":"Prepare 0.3.0 cargo publish","status":"todo","tags":["release","v0.3.0"]}
+{"id":"I12","priority":2,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
+{"id":"I11","priority":3,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
