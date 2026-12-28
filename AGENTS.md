@@ -30,7 +30,7 @@ user's and may be ignored except for the PRD.
   `schema` does not load it. `init` and `schema` do not require item details
   files.
 * Maintain it with the `cabi` CLI (`cargo run -- <command>` from the repository
-  or an installed `cabi` binary): `validate`, `next`, `read`, `list`,
+  or an installed `cabi` binary): `init`, `validate`, `next`, `read`, `list`,
   `transition` and `schema`.
 * Never reuse an item id. Use the next unused id with the configured prefix
   (default `I0`, `I1`, ...). This sequential workflow rule is maintained by
