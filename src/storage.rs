@@ -229,10 +229,12 @@ pub fn init_backlog_files() -> Result<(Vec<PathBuf>, Vec<PathBuf>), StorageError
     Ok((created, skipped))
 }
 
-/// Write the backlog sorted by ascending priority.
+/// Write the backlog sorted by ascending priority, with proposed items
+/// (null priority) placed after all prioritized items while preserving the
+/// relative order within each group.
 pub fn write_backlog(items: &[Item]) -> Result<(), StorageError> {
     let mut sorted = items.to_vec();
-    sorted.sort_by_key(|item| item.priority);
+    sorted.sort_by_key(|item| (item.priority.is_none(), item.priority.unwrap_or(0)));
     write_items_atomic(BACKLOG_PATH, &sorted)
 }
 

@@ -1215,3 +1215,302 @@ fn init_and_schema_ignore_malformed_or_missing_config() {
         "{not json"
     );
 }
+
+#[test]
+fn list_and_read_include_proposed_items_with_null_priority() {
+    let dir = TempDir::with_docs("proposed-list-read");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":["x"]}"#,
+            "\n",
+        ),
+        "",
+    );
+
+    let list = cabi_in(dir.path(), &["list"]);
+    assert!(list.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&list.stdout),
+        concat!(
+            r#"[{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]},"#,
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":["x"]}]"#,
+            "\n",
+        )
+    );
+
+    let human = cabi_in(dir.path(), &["--human", "list"]);
+    assert!(human.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&human.stdout),
+        concat!(
+            "id: I0\npriority: 0\ntitle: Next\nstatus: todo\ntags: -\n\n",
+            "id: I1\npriority: null\ntitle: Idea\nstatus: proposed\ntags: x\n",
+        )
+    );
+
+    let read = cabi_in(dir.path(), &["read", "I1"]);
+    assert!(read.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&read.stdout),
+        "{\"id\":\"I1\",\"priority\":null,\"title\":\"Idea\",\"status\":\"proposed\",\"tags\":[\"x\"]}\n"
+    );
+
+    let read_human = cabi_in(dir.path(), &["--human", "read", "I1"]);
+    assert!(read_human.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&read_human.stdout),
+        "id: I1\npriority: null\ntitle: Idea\nstatus: proposed\ntags: x\n"
+    );
+}
+
+#[test]
+fn next_ignores_proposed_items_and_errors_when_only_proposed_exist() {
+    let dir = TempDir::with_docs("next-proposed");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let output = cabi_in(dir.path(), &["next"]);
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "{\"id\":\"I1\",\"priority\":0,\"title\":\"Next\",\"status\":\"todo\",\"tags\":[]}\n"
+    );
+
+    dir.write_docs(
+        r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+        "",
+    );
+    assert_json_error(&cabi_in(dir.path(), &["next"]), "priority 0");
+}
+
+#[test]
+fn transition_done_to_proposed_moves_item_to_backlog_with_null_priority() {
+    let dir = TempDir::with_docs("transition-done-proposed");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        concat!(
+            r#"{"id":"I1","priority":3,"title":"Old done","status":"done","tags":["x"]}"#,
+            "\n",
+        ),
+    );
+
+    let output = cabi_in(dir.path(), &["transition", "I1", "proposed"]);
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "{\"id\":\"I1\",\"priority\":null,\"title\":\"Old done\",\"status\":\"proposed\",\"tags\":[\"x\"]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Old done","status":"proposed","tags":["x"]}"#,
+            "\n",
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
+        ""
+    );
+}
+
+#[test]
+fn transition_proposed_to_non_proposed_assigns_next_priority() {
+    let dir = TempDir::with_docs("transition-proposed-assign");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":4,"title":"Last","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+
+    let todo = cabi_in(dir.path(), &["transition", "I1", "todo"]);
+    assert!(todo.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&todo.stdout),
+        "{\"id\":\"I1\",\"priority\":5,\"title\":\"Idea\",\"status\":\"todo\",\"tags\":[]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":4,"title":"Last","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":5,"title":"Idea","status":"todo","tags":[]}"#,
+            "\n",
+        )
+    );
+
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    for status in ["doing", "blocked"] {
+        let output = cabi_in(dir.path(), &["transition", "I0", status]);
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!(
+                "{{\"id\":\"I0\",\"priority\":0,\"title\":\"Idea\",\"status\":\"{status}\",\"tags\":[]}}\n"
+            )
+        );
+        dir.write_docs(
+            r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "",
+        );
+    }
+}
+
+#[test]
+fn transition_proposed_to_done_assigns_priority_and_archives() {
+    let dir = TempDir::with_docs("transition-proposed-done");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":2,"title":"Max","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let output = cabi_in(dir.path(), &["transition", "I1", "done"]);
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "{\"id\":\"I1\",\"priority\":3,\"title\":\"Idea\",\"status\":\"done\",\"tags\":[]}\n"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":2,"title":"Max","status":"todo","tags":[]}"#,
+            "\n",
+        )
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
+        "{\"id\":\"I1\",\"priority\":3,\"title\":\"Idea\",\"status\":\"done\",\"tags\":[]}\n"
+    );
+}
+
+#[test]
+fn transition_proposed_same_status_and_non_proposed_preserve_priority() {
+    let dir = TempDir::with_docs("transition-proposed-noop");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+    let before_backlog = fs::read(&backlog_path).expect("read backlog before");
+    let before_archive = fs::read(&archive_path).expect("read archive before");
+
+    let noop = cabi_in(dir.path(), &["transition", "I1", "proposed"]);
+    assert!(noop.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&noop.stdout),
+        "{\"id\":\"I1\",\"priority\":null,\"title\":\"Idea\",\"status\":\"proposed\",\"tags\":[]}\n"
+    );
+    assert_eq!(
+        fs::read(&backlog_path).expect("read backlog"),
+        before_backlog
+    );
+    assert_eq!(
+        fs::read(&archive_path).expect("read archive"),
+        before_archive
+    );
+
+    let preserve = cabi_in(dir.path(), &["transition", "I0", "doing"]);
+    assert!(preserve.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&preserve.stdout),
+        "{\"id\":\"I0\",\"priority\":0,\"title\":\"Next\",\"status\":\"doing\",\"tags\":[]}\n"
+    );
+}
+
+#[test]
+fn transition_invalid_status_error_lists_proposed() {
+    let dir = TempDir::with_docs("transition-invalid-lists-proposed");
+    dir.write_docs(
+        r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+        "",
+    );
+    let output = cabi_in(dir.path(), &["transition", "I0", "later"]);
+    assert_json_error(&output, "proposed");
+}
+
+#[test]
+fn schema_includes_proposed_status_and_nullable_priority() {
+    let dir = TempDir::with_docs("schema-proposed");
+    let output = cabi_in(dir.path(), &["schema"]);
+    assert!(output.status.success());
+    let schema: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("valid schema JSON");
+
+    let status_schema = schema["definitions"]["Status"]
+        .as_object()
+        .map(|_| &schema["definitions"]["Status"])
+        .or_else(|| {
+            schema["$defs"]["Status"]
+                .as_object()
+                .map(|_| &schema["$defs"]["Status"])
+        })
+        .expect("Status definition");
+    let mut values = Vec::new();
+    if let Some(variants) = status_schema["oneOf"].as_array() {
+        for variant in variants {
+            if let Some(value) = variant["const"].as_str() {
+                values.push(value.to_string());
+            }
+        }
+    }
+    if let Some(values_array) = status_schema["enum"].as_array() {
+        values.extend(
+            values_array
+                .iter()
+                .filter_map(|value| value.as_str().map(ToString::to_string)),
+        );
+    }
+    assert!(
+        values.iter().any(|value| value == "proposed"),
+        "missing proposed status: {values:?}"
+    );
+
+    let priority = &schema["properties"]["priority"];
+    let permits_null = priority["type"]
+        .as_array()
+        .is_some_and(|types| types.iter().any(|t| t == "null"))
+        || priority["anyOf"]
+            .as_array()
+            .is_some_and(|variants| variants.iter().any(|v| v["type"] == "null"));
+    assert!(permits_null, "priority schema must permit null: {priority}");
+}

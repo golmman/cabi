@@ -413,3 +413,158 @@ fn config_read_error_is_reported_as_validation_error() {
     assert_has(&messages, "docs/cabi_config.json");
     assert_has(&messages, "I/O error");
 }
+
+#[test]
+fn proposed_only_backlog_is_valid_without_priority_zero() {
+    let fixture = Fixture::new("proposed-only");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":null,"title":"First idea","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Second idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert!(messages.is_empty(), "got: {messages:#?}");
+}
+
+#[test]
+fn mixed_backlog_allows_proposed_after_sorted_prioritized() {
+    let fixture = Fixture::new("mixed-proposed");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":3,"title":"Later","status":"blocked","tags":[]}"#,
+            "\n",
+            r#"{"id":"I3","priority":null,"title":"Idea A","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea B","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert!(messages.is_empty(), "got: {messages:#?}");
+}
+
+#[test]
+fn proposed_with_integer_priority_is_rejected() {
+    let fixture = Fixture::new("proposed-priority");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":2,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "backlog.jsonl:2");
+    assert_has(&messages, "proposed");
+    assert_has(&messages, "null");
+}
+
+#[test]
+fn non_proposed_with_null_priority_is_rejected_in_both_files() {
+    let fixture = Fixture::new("null-priority");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":null,"title":"No priority","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        concat!(
+            r#"{"id":"I1","priority":null,"title":"Archived no priority","status":"done","tags":[]}"#,
+            "\n",
+        ),
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 2, "got: {messages:#?}");
+    assert_has(&messages, "backlog.jsonl:1");
+    assert_has(&messages, "archive.jsonl:1");
+    assert_has(&messages, "integer priority");
+    assert_has(&messages, "null");
+}
+
+#[test]
+fn proposed_in_archive_is_rejected() {
+    let fixture = Fixture::new("proposed-archive");
+    fixture.write(
+        &format!("{}\n", item("I0", 0, "Next", "todo")),
+        concat!(
+            r#"{"id":"I1","priority":null,"title":"Archived idea","status":"proposed","tags":[]}"#,
+            "\n",
+        ),
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "archive.jsonl:1");
+    assert_has(&messages, "only done items are allowed in the archive");
+}
+
+#[test]
+fn prioritized_item_after_proposed_is_rejected() {
+    let fixture = Fixture::new("prioritized-after-proposed");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":1,"title":"Too late","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "backlog.jsonl:3");
+    assert_has(&messages, "not sorted");
+    assert_has(&messages, "proposed");
+}
+
+#[test]
+fn prioritized_priority_rules_ignore_proposed_items() {
+    let fixture = Fixture::new("priorities-ignore-proposed");
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":null,"title":"Idea A","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I2","priority":null,"title":"Idea B","status":"proposed","tags":[]}"#,
+            "\n",
+            r#"{"id":"I3","priority":-1,"title":"Negative","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_has(&messages, "priority must be non-negative");
+    assert!(
+        !messages.iter().any(|m| m.contains("duplicate priority")),
+        "null priorities must not be treated as duplicates: {messages:#?}"
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("missing") || m.contains("must contain an item with priority 0")),
+        "priority 0 exists among prioritized items: {messages:#?}"
+    );
+
+    fixture.write(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
+            "\n",
+            r#"{"id":"I1","priority":0,"title":"Duplicate","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_has(&messages, "duplicate priority 0");
+}

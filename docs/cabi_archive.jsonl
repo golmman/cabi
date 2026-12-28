@@ -12,3 +12,4 @@
 {"id":"I10","priority":1,"title":"Publish 0.1.0 crate to crates.io","status":"done","tags":["release"]}
 {"id":"I15","priority":3,"title":"Publish 0.2.0 crate to crates.io","status":"done","tags":["release"]}
 {"id":"I16","priority":0,"title":"Add config file for issue id prefix","status":"done","tags":["config","cli","v0.3.0"]}
+{"id":"I17","priority":0,"title":"Add proposed status with null priority","status":"done","tags":["core","workflow","v0.3.0"]}

@@ -30,18 +30,30 @@ user's and may be ignored except for the PRD.
   next, and priorities can be recycled (renumber as needed).
 * The priority `0` item is always next; do not execute a lower-priority item
   ahead of it.
-* Status is one of `todo`, `doing`, `blocked`, `done`.
+* Status is one of `todo`, `doing`, `blocked`, `proposed`, `done`.
+* Proposed items are vague ideas or stretch goals: they have `priority: null`
+  (JSON `"priority":null`, human output `priority: null`), stay in the backlog,
+  and form no ordered/unique priority group. Non-proposed items, including
+  archived `done` items, require non-negative integer priorities. Proposed-only
+  backlogs are valid without priority `0`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
   in `docs/plans/<itemid>/`.
 * Validation rules include: both files exist and contain no blank lines; valid
   JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
   defaults to `[]`); valid statuses; ids formatted as `<prefix><digits>` (default
   prefix `I`) without leading zeros and unique across backlog and archive (id
-  ordering and contiguity are not enforced); title at most 60 characters; priorities are
-  non-negative and unique within the backlog; backlog priorities are sorted
-  ascending and include priority `0` whenever the backlog is non-empty; `done`
-  only in the archive and non-`done` only in the backlog; `blocked` items never
-  at priority `0`.
+  ordering and contiguity are not enforced); title at most 60 characters;
+  proposed items must have nullable priority `null` and non-proposed items an
+  integer priority `>= 0`; prioritized backlog items have unique priorities,
+  sorted ascending, include priority `0` whenever any prioritized item exists,
+  and appear before proposed items (proposed items have `null` priority and
+  unconstrained relative order); `done` only in the archive and non-`done` only
+  in the backlog; `blocked` items never at priority `0`.
+* `transition <id> proposed` sets priority to `null` and moves the item to the
+  backlog if archived. Leaving `proposed` for another status assigns the next
+  free priority after the maximum integer priority in the backlog (`0` if none),
+  then applies normal status/storage rules; transitions between non-proposed
+  statuses preserve priority. Renumbering other priorities stays manual.
 * Run `cabi validate` (or `cargo run -- validate`) after backlog edits and fix
   errors.
 * Regenerate `docs/schema.json` after schema-affecting changes with

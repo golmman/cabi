@@ -35,7 +35,7 @@ impl Drop for CwdGuard {
 fn item(id: &str, priority: i64, status: Status) -> Item {
     Item {
         id: id.to_string(),
-        priority,
+        priority: Some(priority),
         title: format!("Item {id}"),
         status,
         tags: vec!["test".to_string()],
@@ -147,7 +147,7 @@ fn atomic_write_roundtrip_is_canonical_and_cleans_up() {
         item("I2", 4, Status::Blocked),
         Item {
             id: "I0".to_string(),
-            priority: 0,
+            priority: Some(0),
             title: "No tags".to_string(),
             status: Status::Todo,
             tags: Vec::new(),
@@ -211,8 +211,8 @@ fn write_backlog_sorts_while_write_archive_preserves_order() {
     ];
     write_backlog(&unsorted).expect("write backlog");
     let backlog = read_backlog().expect("read backlog");
-    let priorities: Vec<i64> = backlog.iter().map(|item| item.priority).collect();
-    assert_eq!(priorities, vec![0, 2, 5]);
+    let priorities: Vec<Option<i64>> = backlog.iter().map(|item| item.priority).collect();
+    assert_eq!(priorities, vec![Some(0), Some(2), Some(5)]);
     assert_eq!(
         fs::read_dir(dir.path().join("docs"))
             .expect("read docs dir")
@@ -226,4 +226,44 @@ fn write_backlog_sorts_while_write_archive_preserves_order() {
 
     assert_eq!(BACKLOG_PATH, "docs/cabi_backlog.jsonl");
     assert_eq!(ARCHIVE_PATH, "docs/cabi_archive.jsonl");
+}
+
+#[test]
+fn write_backlog_places_proposed_items_after_prioritized_stably() {
+    let dir = TempDir::new("backlog-proposed-order");
+    fs::create_dir_all(dir.path().join("docs")).expect("create docs dir");
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+
+    let mut first = item("I4", 0, Status::Proposed);
+    first.priority = None;
+    let mut second = item("I2", 0, Status::Proposed);
+    second.priority = None;
+    let items = vec![
+        second.clone(),
+        item("I5", 5, Status::Todo),
+        first.clone(),
+        item("I1", 0, Status::Doing),
+        item("I3", 2, Status::Todo),
+    ];
+    write_backlog(&items).expect("write backlog");
+    let backlog = read_backlog().expect("read backlog");
+    let ids: Vec<&str> = backlog.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, vec!["I1", "I3", "I5", "I2", "I4"]);
+    assert_eq!(backlog[3].priority, None);
+    assert_eq!(backlog[4].priority, None);
+}
+
+#[test]
+fn atomic_write_roundtrips_null_priority() {
+    let dir = TempDir::new("atomic-null-priority");
+    let path = dir.path().join("items.jsonl");
+    let mut proposed = item("I1", 0, Status::Proposed);
+    proposed.priority = None;
+    let items = vec![item("I0", 0, Status::Todo), proposed];
+
+    write_items_atomic(&path, &items).expect("write items");
+    let content = fs::read_to_string(&path).expect("read raw file");
+    assert!(content.contains(r#""priority":null"#));
+    assert_eq!(read_items(&path).expect("read items"), items);
 }

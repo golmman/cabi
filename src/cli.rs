@@ -40,7 +40,7 @@ pub enum Command {
     Transition {
         /// Item id, e.g. I0.
         id: String,
-        /// New status: todo, doing, blocked or done.
+        /// New status: todo, doing, blocked, proposed or done.
         status: String,
     },
     /// Print the JSON schema for backlog items.
@@ -120,7 +120,12 @@ fn format_item_human(item: &Item) -> String {
     };
     format!(
         "id: {}\npriority: {}\ntitle: {}\nstatus: {}\ntags: {}",
-        item.id, item.priority, item.title, item.status, tags
+        item.id,
+        item.priority
+            .map_or_else(|| "null".to_string(), |priority| priority.to_string()),
+        item.title,
+        item.status,
+        tags
     )
 }
 
@@ -202,7 +207,7 @@ fn run_next(human: bool) -> Result<u8, String> {
     let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
     let item = items
         .into_iter()
-        .find(|item| item.priority == 0)
+        .find(|item| item.priority == Some(0) && item.status != Status::Proposed)
         .ok_or_else(|| command_error(human, "no item with priority 0 in backlog"))?;
     if item.status == Status::Blocked {
         return Err(command_error(human, "blocked item cannot have priority 0"));
@@ -232,6 +237,16 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
     }
 
     let mut updated = found;
+    if new_status == Status::Proposed {
+        updated.priority = None;
+    } else if updated.status == Status::Proposed {
+        let next_priority = backlog
+            .iter()
+            .filter_map(|item| item.priority)
+            .max()
+            .map_or(0, |max| max + 1);
+        updated.priority = Some(next_priority);
+    }
     updated.status = new_status;
 
     if new_status == Status::Done {

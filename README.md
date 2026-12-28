@@ -8,7 +8,7 @@ agents maintain the backlog as plain JSONL files in `docs/`.
 
 The backlog lives in two files:
 
-* `docs/cabi_backlog.jsonl` - open items (status `todo`, `doing`, `blocked`)
+* `docs/cabi_backlog.jsonl` - open items (status `todo`, `doing`, `blocked`, `proposed`)
 * `docs/cabi_archive.jsonl` - completed items (status `done`)
 
 Each item is one JSON object per line:
@@ -16,9 +16,9 @@ Each item is one JSON object per line:
 | column   | meaning                                                             |
 | -------- | ------------------------------------------------------------------- |
 | id       | configured prefix (default `I`) followed by an increasing integer (`I0`, `I1`, ...), unique, never reused |
-| priority | integer, lowest number is most important, `0` is next, unique, reusable |
+| priority | nullable integer: non-negative for non-proposed items, `null` for proposed items; lowest number is most important, `0` is next, unique among prioritized items, reusable |
 | title    | short item title, at most 60 characters                             |
-| status   | one of `todo`, `doing`, `blocked`, `done`                           |
+| status   | one of `todo`, `doing`, `blocked`, `proposed`, `done`               |
 | tags     | list of strings classifying the item (milestone, type, ...)         |
 
 Detailed item descriptions, plans and reports are stored separately in
@@ -63,7 +63,7 @@ There is no install or uninstall script.
 ```sh
 cabi init                # create empty backlog and archive files
 cabi validate            # check backlog and archive files, report errors
-cabi next                # show the priority 0 item
+cabi next                # show the priority 0 item (never proposed)
 cabi list                # list all items in the backlog
 cabi read I0             # show an item from backlog or archive
 cabi transition I0 doing # change item status; "done" moves it to the archive
@@ -103,11 +103,16 @@ The remaining setup is manual:
   the priority `0` backlog item, including `doing` items; a blocked item cannot
   have priority `0`.
 * `transition <id> <status>` allows all status changes. Changing to the same
-  status is a successful no-op that writes nothing. Entering `done` removes the
-  item from the backlog and appends it to the archive, preserving archive order.
-  Leaving `done` removes the item from the archive and inserts it into the
-  backlog sorted by ascending priority. Non-`done` updates preserve priority,
-  title and tags.
+  status is a successful no-op that writes nothing. Entering `proposed` sets
+  priority to `null` (`priority: null` in human output) and moves the item into
+  the backlog if it was archived. Leaving `proposed` for a non-proposed status
+  assigns the next free priority after the maximum integer priority in the
+  backlog (`0` when none exist); transitioning to `done` then archives it with
+  that assigned priority. Non-proposed transitions preserve priority, title
+  and tags. Entering `done` removes the item from the backlog and appends it to
+  the archive, preserving archive order. Leaving `done` (for a non-proposed
+  status) removes the item from the archive and inserts it into the backlog
+  sorted by ascending priority.
 * `schema` prints the compact JSON schema by default or pretty-printed JSON with
   `--human`; it matches `docs/schema.json` and reads or writes no backlog files.
 * `init` prints `{"created":[...],"skipped":[...]}` in fixed order (backlog,
@@ -133,16 +138,21 @@ cabi --human schema > docs/schema.json
 * both `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl` exist;
 * no blank lines, and each line is valid JSON using only the fields `id`,
   `priority`, `title`, `status`, `tags` (`tags` defaults to `[]`);
-* valid status (`todo`, `doing`, `blocked`, `done`);
+* valid status (`todo`, `doing`, `blocked`, `proposed`, `done`);
 * title at most 60 characters;
 * ids have the format `<prefix><digits>` without leading zeros, using the
   configured prefix (default `I`), and are unique across backlog and archive
   (id ordering and contiguity are not enforced);
-* priorities are non-negative and unique within the backlog;
-* backlog priorities are sorted ascending and the backlog contains priority `0`
-  whenever it is non-empty;
+* `priority` is nullable: proposed items must have `priority: null`, while all
+  non-proposed items (including archived `done` items) must have a non-negative
+  integer priority;
+* priorities of prioritized backlog items are unique, sorted ascending, and the
+  backlog contains priority `0` whenever it has prioritized items; proposed
+  items have `null` priority, stay in the backlog after prioritized items in
+  unconstrained relative order, and a proposed-only backlog needs no priority
+  `0`;
 * `done` items are only in the archive and non-`done` items only in the
-  backlog;
+  backlog, so proposed items are never archived;
 * `blocked` items never have priority `0`.
 
 Sequential ids from `<prefix>0` (default `I0`) and priority reuse/renumbering

@@ -90,6 +90,8 @@ fn validate_files_inner(
     let mut seen_ids: HashSet<&str> = HashSet::new();
     let mut seen_priorities: HashSet<i64> = HashSet::new();
     let mut has_zero_priority = false;
+    let mut has_prioritized_item = false;
+    let mut seen_proposed = false;
     let mut previous_priority: Option<i64> = None;
 
     for (line, item) in &backlog {
@@ -111,7 +113,25 @@ fn validate_files_inner(
             ));
         }
 
-        if item.status == Status::Blocked && item.priority == 0 {
+        if item.status == Status::Proposed {
+            seen_proposed = true;
+            continue;
+        }
+
+        let Some(priority) = item.priority else {
+            continue;
+        };
+        has_prioritized_item = true;
+
+        if seen_proposed {
+            errors.push(ValidationError::new(
+                backlog_path,
+                Some(*line),
+                "backlog is not sorted by priority ascending: proposed item precedes prioritized item",
+            ));
+        }
+
+        if item.status == Status::Blocked && priority == 0 {
             errors.push(ValidationError::new(
                 backlog_path,
                 Some(*line),
@@ -119,34 +139,33 @@ fn validate_files_inner(
             ));
         }
 
-        if !seen_priorities.insert(item.priority) {
+        if !seen_priorities.insert(priority) {
             errors.push(ValidationError::new(
                 backlog_path,
                 Some(*line),
-                format!("duplicate priority {}", item.priority),
+                format!("duplicate priority {priority}"),
             ));
         }
 
-        if item.priority == 0 {
+        if priority == 0 {
             has_zero_priority = true;
         }
 
         if let Some(previous) = previous_priority
-            && item.priority < previous
+            && priority < previous
         {
             errors.push(ValidationError::new(
                 backlog_path,
                 Some(*line),
                 format!(
-                    "backlog is not sorted by priority ascending: priority {} follows {}",
-                    item.priority, previous
+                    "backlog is not sorted by priority ascending: priority {priority} follows {previous}"
                 ),
             ));
         }
-        previous_priority = Some(item.priority);
+        previous_priority = Some(priority);
     }
 
-    if !backlog.is_empty() && !has_zero_priority {
+    if has_prioritized_item && !has_zero_priority {
         errors.push(ValidationError::new(
             backlog_path,
             None,
@@ -246,11 +265,32 @@ fn validate_item_common(
         ));
     }
 
-    if item.priority < 0 {
-        errors.push(ValidationError::new(
-            path,
-            Some(line),
-            format!("priority must be non-negative, got {}", item.priority),
-        ));
+    match (item.status, item.priority) {
+        (Status::Proposed, Some(priority)) => {
+            errors.push(ValidationError::new(
+                path,
+                Some(line),
+                format!("proposed items must have priority null, got {priority}"),
+            ));
+        }
+        (Status::Proposed, None) => {}
+        (_, None) => {
+            errors.push(ValidationError::new(
+                path,
+                Some(line),
+                format!(
+                    "{} items must have an integer priority, got null",
+                    item.status
+                ),
+            ));
+        }
+        (_, Some(priority)) if priority < 0 => {
+            errors.push(ValidationError::new(
+                path,
+                Some(line),
+                format!("priority must be non-negative, got {priority}"),
+            ));
+        }
+        (_, Some(_)) => {}
     }
 }

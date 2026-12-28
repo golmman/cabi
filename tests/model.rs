@@ -6,7 +6,7 @@ use cabi::model::{Item, Status};
 fn item_json_roundtrip() {
     let item = Item {
         id: "I3".to_string(),
-        priority: 2,
+        priority: Some(2),
         title: "Example item".to_string(),
         status: Status::Doing,
         tags: vec!["cli".to_string(), "core".to_string()],
@@ -28,7 +28,7 @@ fn omitted_tags_default_to_empty() {
 fn serialized_json_always_includes_tags_and_canonical_field_order() {
     let item = Item {
         id: "I0".to_string(),
-        priority: 0,
+        priority: Some(0),
         title: "Canonical".to_string(),
         status: Status::Blocked,
         tags: Vec::new(),
@@ -57,7 +57,13 @@ fn invalid_status_fails_deserialization() {
 
 #[test]
 fn status_display_and_parse_roundtrip() {
-    for status in [Status::Todo, Status::Doing, Status::Blocked, Status::Done] {
+    for status in [
+        Status::Todo,
+        Status::Doing,
+        Status::Blocked,
+        Status::Proposed,
+        Status::Done,
+    ] {
         let text = status.to_string();
         let parsed = Status::from_str(&text).expect("parse status");
         assert_eq!(parsed, status);
@@ -68,4 +74,34 @@ fn status_display_and_parse_roundtrip() {
     }
     assert!("pending".parse::<Status>().is_err());
     assert!("Todo".parse::<Status>().is_err());
+}
+
+#[test]
+fn proposed_serializes_with_null_priority_and_roundtrips() {
+    let item = Item {
+        id: "I7".to_string(),
+        priority: None,
+        title: "Stretch goal".to_string(),
+        status: Status::Proposed,
+        tags: vec!["idea".to_string()],
+    };
+    let line = item.to_json_line().expect("serialize proposed item");
+    assert_eq!(
+        line,
+        r#"{"id":"I7","priority":null,"title":"Stretch goal","status":"proposed","tags":["idea"]}"#
+    );
+    assert_eq!(
+        Item::from_json_line(&line).expect("parse proposed item"),
+        item
+    );
+}
+
+#[test]
+fn status_parse_error_lists_proposed() {
+    let error = "later".parse::<Status>().expect_err("invalid status");
+    let message = error.to_string();
+    assert!(
+        message.contains("proposed"),
+        "unexpected message: {message}"
+    );
 }

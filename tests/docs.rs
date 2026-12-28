@@ -147,3 +147,24 @@ fn docs_document_config_file_and_default_prefix() {
         }
     }
 }
+
+#[test]
+fn docs_document_proposed_status_and_null_priority_rules() {
+    for (name, doc) in [
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        for token in [
+            "proposed",
+            "priority: null",
+            "nullable",
+            "non-proposed",
+            "transition",
+        ] {
+            assert!(
+                doc.contains(token),
+                "{name} missing proposed-status documentation token {token:?}"
+            );
+        }
+    }
+}
