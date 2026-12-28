@@ -1,4 +1,5 @@
 {"id":"I11","priority":null,"title":"Set up cargo-dist release workflow","status":"proposed","tags":["release","later"]}
 {"id":"I12","priority":null,"title":"Add CI workflow for fmt, clippy and tests","status":"proposed","tags":["ci"]}
-{"id":"I20","priority":null,"title":"Configure backlog, archive, config and plans paths","status":"proposed","tags":["config","paths","cli"]}
-{"id":"I21","priority":null,"title":"Validate configured paths and item details files","status":"proposed","tags":["validation","config","plans"]}
+{"id":"I20","priority":null,"title":"Configure backlog, archive, config and plans paths","status":"proposed","tags":["config","paths","cli","v0.4.0"]}
+{"id":"I21","priority":null,"title":"Validate configured paths and item details files","status":"proposed","tags":["validation","config","plans","v0.4.0"]}
+{"id":"I22","priority":null,"title":"Prepare 0.4.0 release","status":"proposed","tags":["release","v0.4.0"]}
