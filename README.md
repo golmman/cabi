@@ -15,7 +15,7 @@ Each item is one JSON object per line:
 
 | column   | meaning                                                             |
 | -------- | ------------------------------------------------------------------- |
-| id       | prefixed with `I` followed by an increasing integer (`I0`, `I1`, ...), unique, never reused |
+| id       | configured prefix (default `I`) followed by an increasing integer (`I0`, `I1`, ...), unique, never reused |
 | priority | integer, lowest number is most important, `0` is next, unique, reusable |
 | title    | short item title, at most 60 characters                             |
 | status   | one of `todo`, `doing`, `blocked`, `done`                           |
@@ -23,6 +23,27 @@ Each item is one JSON object per line:
 
 Detailed item descriptions, plans and reports are stored separately in
 `docs/plans/<itemid>/`. The item schema is generated in `docs/schema.json`.
+
+## Configuration
+
+Projects can optionally customize the item id prefix with
+`docs/cabi_config.json`, alongside the backlog and archive files:
+
+```json
+{"issue_prefix": "I"}
+```
+
+* `issue_prefix` defaults to `I` when the file or the field is missing, so
+  existing projects need no migration.
+* Accepted values are non-empty strings containing only ASCII letters, digits,
+  `-` or `_`.
+* Unknown fields are rejected.
+* The file is optional and hand-written; `cabi init` does not create it.
+* Changing the prefix does not rename existing items; update ids by hand.
+* Malformed config, unknown fields, read errors and invalid prefixes are
+  reported as validation errors by `cabi validate` and as runtime errors by
+  commands that read backlog or archive files. `cabi init` and `cabi schema` do
+  not load the config.
 
 ## Installation
 
@@ -93,8 +114,9 @@ The remaining setup is manual:
   archive). With `--human` it prints `created <path>` and `skipped <path>` lines
   and prints nothing when all files already exist. It only provisions missing
   files and does not read or validate existing ones.
-* Runtime errors (unknown id, missing or malformed files, invalid status,
-  blocked priority `0`, missing priority `0` item, I/O errors) exit `1` with
+* Runtime errors (unknown id, missing or malformed files, invalid or malformed
+  config, invalid id for the configured prefix, invalid status, blocked priority
+  `0`, missing priority `0` item, I/O errors) exit `1` with
   `{"error":"..."}` on stderr. With `--human` the error is a plain message.
   CLI usage errors exit `2`.
 
@@ -113,8 +135,9 @@ cabi --human schema > docs/schema.json
   `priority`, `title`, `status`, `tags` (`tags` defaults to `[]`);
 * valid status (`todo`, `doing`, `blocked`, `done`);
 * title at most 60 characters;
-* ids have the format `I<digits>` without leading zeros and are unique across
-  backlog and archive (id ordering and contiguity are not enforced);
+* ids have the format `<prefix><digits>` without leading zeros, using the
+  configured prefix (default `I`), and are unique across backlog and archive
+  (id ordering and contiguity are not enforced);
 * priorities are non-negative and unique within the backlog;
 * backlog priorities are sorted ascending and the backlog contains priority `0`
   whenever it is non-empty;
@@ -122,10 +145,10 @@ cabi --human schema > docs/schema.json
   backlog;
 * `blocked` items never have priority `0`.
 
-Sequential ids from `I0` and priority reuse/renumbering are workflow rules
-maintained by hand; validation enforces id format and uniqueness (not id
-ordering or contiguity), plus priority uniqueness, ascending order and the
-priority-`0` requirements separately.
+Sequential ids from `<prefix>0` (default `I0`) and priority reuse/renumbering
+are workflow rules maintained by hand; validation enforces id format and
+uniqueness (not id ordering or contiguity), plus priority uniqueness, ascending
+order and the priority-`0` requirements separately.
 
 ## For humans
 

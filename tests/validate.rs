@@ -1,11 +1,38 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
-use cabi::validate::validate_files;
+use cabi::validate::{validate_default, validate_files, validate_files_with_prefix};
 
 use common::TempDir;
+
+static CWD_LOCK: Mutex<()> = Mutex::new(());
+
+struct CwdGuard {
+    original: PathBuf,
+}
+
+impl CwdGuard {
+    fn change_to(path: &Path) -> Self {
+        let original = std::env::current_dir().expect("current dir");
+        std::env::set_current_dir(path).expect("change dir");
+        Self { original }
+    }
+}
+
+impl Drop for CwdGuard {
+    fn drop(&mut self) {
+        let _ = std::env::set_current_dir(&self.original);
+    }
+}
+
+fn lock_cwd() -> MutexGuard<'static, ()> {
+    CWD_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 struct Fixture {
     dir: TempDir,
@@ -308,4 +335,81 @@ fn duplicate_ids_within_archive_are_rejected() {
     assert_eq!(messages.len(), 1, "got: {messages:#?}");
     assert_has(&messages, "archive.jsonl:2");
     assert_has(&messages, "duplicate id \"I1\"");
+}
+
+#[test]
+fn default_prefix_accepts_i_ids() {
+    let fixture = Fixture::new("default-prefix");
+    fixture.write(&format!("{}\n", item("I0", 0, "Default", "todo")), "");
+    assert!(fixture.validate().is_empty());
+}
+
+#[test]
+fn custom_prefix_accepts_matching_ids_and_rejects_default_ids() {
+    let fixture = Fixture::new("custom-prefix");
+    fixture.write(&format!("{}\n", item("T0", 0, "Custom", "todo")), "");
+    assert!(validate_files_with_prefix(&fixture.backlog, &fixture.archive, "T").is_empty());
+
+    fixture.write(&format!("{}\n", item("I0", 0, "Mismatched", "todo")), "");
+    let errors = validate_files_with_prefix(&fixture.backlog, &fixture.archive, "T");
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "invalid id \"I0\"");
+    assert_has(&messages, "expected T<digits>");
+}
+
+#[test]
+fn malformed_config_is_reported_as_validation_error_on_config_path() {
+    let dir = TempDir::with_docs("validate-config-malformed");
+    dir.write_docs(&format!("{}\n", item("I0", 0, "Item", "todo")), "");
+    dir.write_config("{");
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/cabi_config.json");
+    assert_has(&messages, "invalid config JSON");
+    // Per-id checks are skipped on config errors; other checks still run.
+    dir.write_docs(
+        &format!("{}\n", item("I01", 0, &"a".repeat(61), "todo")),
+        "",
+    );
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert!(
+        !messages
+            .iter()
+            .any(|message| message.contains("invalid id")),
+        "id checks should be skipped on config error: {messages:#?}"
+    );
+    assert_has(&messages, "title exceeds 60 characters");
+}
+
+#[test]
+fn invalid_prefix_config_is_reported_as_validation_error() {
+    let dir = TempDir::with_docs("validate-config-invalid-prefix");
+    dir.write_docs(&format!("{}\n", item("I0", 0, "Item", "todo")), "");
+    dir.write_config(r#"{"issue_prefix":"bad prefix"}"#);
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/cabi_config.json");
+    assert_has(&messages, "invalid issue_prefix");
+}
+
+#[test]
+fn config_read_error_is_reported_as_validation_error() {
+    let dir = TempDir::with_docs("validate-config-read-error");
+    dir.write_docs(&format!("{}\n", item("I0", 0, "Item", "todo")), "");
+    // A directory at the config path triggers a read error rather than NotFound.
+    fs::create_dir(dir.path().join("docs/cabi_config.json")).expect("create config dir");
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/cabi_config.json");
+    assert_has(&messages, "I/O error");
 }

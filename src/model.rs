@@ -75,7 +75,7 @@ impl FromStr for Status {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Item {
-    /// Unique item identifier, `I` followed by an integer (`I0`, `I1`, ...).
+    /// Unique item identifier, configured prefix (default `I`) followed by an integer (`I0`, `I1`, ...).
     pub id: String,
     /// Priority where lower is more important; `0` is the next item.
     pub priority: i64,

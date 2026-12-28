@@ -12,12 +12,20 @@ user's and may be ignored except for the PRD.
 
 * The backlog is stored in `docs/cabi_backlog.jsonl`, completed items in
   `docs/cabi_archive.jsonl`.
+* Item ids use the configured prefix (default `I`) from the optional
+  `docs/cabi_config.json` (`{"issue_prefix":"I"}`), followed by digits with no
+  leading zeros. Accepted prefixes are non-empty strings of ASCII letters,
+  digits, `-` or `_`; unknown config fields are rejected. Changing the prefix
+  does not rename existing ids; update them by hand. Malformed or invalid config
+  is reported by `cabi validate` and commands that read backlog files; `init`
+  and `schema` do not load it.
 * Maintain it with the `cabi` CLI (`cargo run -- <command>` from the repository
   or an installed `cabi` binary): `validate`, `next`, `read`, `list`,
   `transition` and `schema`.
-* Never reuse an item id. Use the next unused id (`I0`, `I1`, ...). This
-  sequential workflow rule is maintained by hand; the validator enforces id
-  format and uniqueness, not id ordering or contiguity.
+* Never reuse an item id. Use the next unused id with the configured prefix
+  (default `I0`, `I1`, ...). This sequential workflow rule is maintained by
+  hand; the validator enforces id format and uniqueness, not id ordering or
+  contiguity.
 * Keep priorities unique integers; lowest number is highest priority, `0` is
   next, and priorities can be recycled (renumber as needed).
 * The priority `0` item is always next; do not execute a lower-priority item
@@ -27,9 +35,9 @@ user's and may be ignored except for the PRD.
   in `docs/plans/<itemid>/`.
 * Validation rules include: both files exist and contain no blank lines; valid
   JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
-  defaults to `[]`); valid statuses; ids formatted as `I<digits>` without
-  leading zeros and unique across backlog and archive (id ordering and
-  contiguity are not enforced); title at most 60 characters; priorities are
+  defaults to `[]`); valid statuses; ids formatted as `<prefix><digits>` (default
+  prefix `I`) without leading zeros and unique across backlog and archive (id
+  ordering and contiguity are not enforced); title at most 60 characters; priorities are
   non-negative and unique within the backlog; backlog priorities are sorted
   ascending and include priority `0` whenever the backlog is non-empty; `done`
   only in the archive and non-`done` only in the backlog; `blocked` items never

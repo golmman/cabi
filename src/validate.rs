@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::config::{DEFAULT_PREFIX, id_format_error, load_config, validate_id};
 use crate::model::{Item, Status};
 use crate::storage::{ARCHIVE_PATH, BACKLOG_PATH};
 
@@ -36,19 +37,52 @@ impl fmt::Display for ValidationError {
 
 impl std::error::Error for ValidationError {}
 
-/// Validate the default backlog and archive files.
+/// Validate the default backlog and archive files using the configured id
+/// prefix.
 pub fn validate_default() -> Vec<ValidationError> {
-    validate_files(BACKLOG_PATH, ARCHIVE_PATH)
+    let mut errors = Vec::new();
+    let prefix = match load_config() {
+        Ok(config) => Some(config.issue_prefix),
+        Err(error) => {
+            errors.push(ValidationError::new(
+                error.path(),
+                None,
+                error.message().to_string(),
+            ));
+            None
+        }
+    };
+    errors.extend(validate_files_inner(
+        Path::new(BACKLOG_PATH),
+        Path::new(ARCHIVE_PATH),
+        prefix.as_deref(),
+    ));
+    errors
 }
 
-/// Validate a backlog file and an archive file, collecting all errors.
+/// Validate a backlog file and an archive file using the default `I` prefix,
+/// collecting all errors.
 pub fn validate_files(
     backlog_path: impl AsRef<Path>,
     archive_path: impl AsRef<Path>,
 ) -> Vec<ValidationError> {
-    let backlog_path = backlog_path.as_ref();
-    let archive_path = archive_path.as_ref();
+    validate_files_with_prefix(backlog_path, archive_path, DEFAULT_PREFIX)
+}
 
+/// Validate a backlog file and an archive file against an explicit id prefix.
+pub fn validate_files_with_prefix(
+    backlog_path: impl AsRef<Path>,
+    archive_path: impl AsRef<Path>,
+    prefix: &str,
+) -> Vec<ValidationError> {
+    validate_files_inner(backlog_path.as_ref(), archive_path.as_ref(), Some(prefix))
+}
+
+fn validate_files_inner(
+    backlog_path: &Path,
+    archive_path: &Path,
+    prefix: Option<&str>,
+) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     let backlog = parse_file(backlog_path, &mut errors);
     let archive = parse_file(archive_path, &mut errors);
@@ -59,7 +93,7 @@ pub fn validate_files(
     let mut previous_priority: Option<i64> = None;
 
     for (line, item) in &backlog {
-        validate_item_common(backlog_path, *line, item, &mut errors);
+        validate_item_common(backlog_path, *line, item, prefix, &mut errors);
 
         if !seen_ids.insert(item.id.as_str()) {
             errors.push(ValidationError::new(
@@ -121,7 +155,7 @@ pub fn validate_files(
     }
 
     for (line, item) in &archive {
-        validate_item_common(archive_path, *line, item, &mut errors);
+        validate_item_common(archive_path, *line, item, prefix, &mut errors);
 
         if !seen_ids.insert(item.id.as_str()) {
             errors.push(ValidationError::new(
@@ -186,15 +220,20 @@ fn parse_file(path: &Path, errors: &mut Vec<ValidationError>) -> Vec<(usize, Ite
     items
 }
 
-fn validate_item_common(path: &Path, line: usize, item: &Item, errors: &mut Vec<ValidationError>) {
-    if !is_valid_id(&item.id) {
+fn validate_item_common(
+    path: &Path,
+    line: usize,
+    item: &Item,
+    prefix: Option<&str>,
+    errors: &mut Vec<ValidationError>,
+) {
+    if let Some(prefix) = prefix
+        && !validate_id(&item.id, prefix)
+    {
         errors.push(ValidationError::new(
             path,
             Some(line),
-            format!(
-                "invalid id {:?}: expected I<digits> without leading zeros",
-                item.id
-            ),
+            format!("invalid id {:?}: {}", item.id, id_format_error(prefix)),
         ));
     }
 
@@ -214,17 +253,4 @@ fn validate_item_common(path: &Path, line: usize, item: &Item, errors: &mut Vec<
             format!("priority must be non-negative, got {}", item.priority),
         ));
     }
-}
-
-fn is_valid_id(id: &str) -> bool {
-    let Some(digits) = id.strip_prefix('I') else {
-        return false;
-    };
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return false;
-    }
-    if digits.len() > 1 && digits.starts_with('0') {
-        return false;
-    }
-    true
 }

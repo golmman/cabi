@@ -40,6 +40,10 @@ impl TempDir {
         fs::write(self.path.join("docs/cabi_backlog.jsonl"), backlog).expect("write backlog");
         fs::write(self.path.join("docs/cabi_archive.jsonl"), archive).expect("write archive");
     }
+
+    pub fn write_config(&self, config: &str) {
+        fs::write(self.path.join("docs/cabi_config.json"), config).expect("write config");
+    }
 }
 
 impl Drop for TempDir {

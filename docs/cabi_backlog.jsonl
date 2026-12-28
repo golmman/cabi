@@ -1,5 +1,4 @@
-{"id":"I16","priority":0,"title":"Add config file for issue id prefix","status":"todo","tags":["config","cli","v0.3.0"]}
-{"id":"I17","priority":1,"title":"Add proposed status with null priority","status":"todo","tags":["core","workflow","v0.3.0"]}
-{"id":"I18","priority":2,"title":"Prepare 0.3.0 cargo publish","status":"todo","tags":["release","v0.3.0"]}
-{"id":"I12","priority":3,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
-{"id":"I11","priority":4,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}
+{"id":"I17","priority":0,"title":"Add proposed status with null priority","status":"todo","tags":["core","workflow","v0.3.0"]}
+{"id":"I18","priority":1,"title":"Prepare 0.3.0 cargo publish","status":"todo","tags":["release","v0.3.0"]}
+{"id":"I12","priority":2,"title":"Add CI workflow for fmt, clippy and tests","status":"todo","tags":["ci"]}
+{"id":"I11","priority":3,"title":"Set up cargo-dist release workflow","status":"todo","tags":["release","later"]}

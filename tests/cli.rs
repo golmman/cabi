@@ -1074,3 +1074,144 @@ fn init_propagates_io_errors_as_json_or_human() {
         "expected plain text: {stderr}"
     );
 }
+
+#[test]
+fn custom_prefix_works_for_read_and_transition_and_rejects_mismatched_ids() {
+    let dir = TempDir::with_docs("custom-prefix-cli");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"T0","priority":0,"title":"Custom item","status":"todo","tags":["cli"]}"#,
+            "\n",
+        ),
+        "",
+    );
+    dir.write_config(r#"{"issue_prefix":"T"}"#);
+
+    let read = cabi_in(dir.path(), &["read", "T0"]);
+    assert!(read.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&read.stdout),
+        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"todo\",\"tags\":[\"cli\"]}\n"
+    );
+
+    let transition = cabi_in(dir.path(), &["transition", "T0", "doing"]);
+    assert!(transition.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&transition.stdout),
+        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"doing\",\"tags\":[\"cli\"]}\n"
+    );
+
+    let mismatched_read = cabi_in(dir.path(), &["read", "I0"]);
+    assert_json_error(&mismatched_read, "expected T<digits>");
+
+    let mismatched_transition = cabi_in(dir.path(), &["transition", "I0", "todo"]);
+    assert_json_error(&mismatched_transition, "expected T<digits>");
+}
+
+#[test]
+fn malformed_config_produces_runtime_errors_for_file_reading_commands() {
+    let dir = TempDir::with_docs("malformed-config-runtime");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    dir.write_config(r#"{"issue_prefix":"I","unknown":true}"#);
+
+    for args in [
+        vec!["list"],
+        vec!["next"],
+        vec!["read", "I0"],
+        vec!["transition", "I0", "doing"],
+    ] {
+        let output = cabi_in(dir.path(), &args);
+        assert_json_error(&output, "unknown field");
+    }
+
+    for args in [
+        vec!["--human", "list"],
+        vec!["--human", "next"],
+        vec!["--human", "read", "I0"],
+        vec!["--human", "transition", "I0", "doing"],
+    ] {
+        let output = cabi_in(dir.path(), &args);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("docs/cabi_config.json"),
+            "unexpected stderr: {stderr}"
+        );
+        assert!(
+            !stderr.trim_start().starts_with('{'),
+            "expected plain text: {stderr}"
+        );
+    }
+
+    let validate = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(validate.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&validate.stdout).expect("validate stdout JSON");
+    assert_eq!(value["valid"], false);
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors.iter().any(|error| error
+            .as_str()
+            .is_some_and(|text| text.contains("docs/cabi_config.json"))),
+        "expected config validation error, got: {errors:?}"
+    );
+}
+
+#[test]
+fn invalid_prefix_config_produces_runtime_errors_and_validation_errors() {
+    let dir = TempDir::with_docs("invalid-prefix-config");
+    dir.write_docs(
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+        "",
+    );
+    dir.write_config(r#"{"issue_prefix":"bad prefix"}"#);
+
+    assert_json_error(&cabi_in(dir.path(), &["list"]), "invalid issue_prefix");
+    let validate = cabi_in(dir.path(), &["validate"]);
+    assert_eq!(validate.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&validate.stdout).expect("validate stdout JSON");
+    assert_eq!(value["valid"], false);
+    let errors = value["errors"].as_array().expect("errors array");
+    assert!(
+        errors.iter().any(|error| error
+            .as_str()
+            .is_some_and(|text| text.contains("invalid issue_prefix"))),
+        "expected invalid prefix error, got: {errors:?}"
+    );
+}
+
+#[test]
+fn init_and_schema_ignore_malformed_or_missing_config() {
+    let fresh = TempDir::new("ignore-config-missing");
+    let schema = cabi_in(fresh.path(), &["schema"]);
+    assert!(schema.status.success());
+    assert!(schema.stderr.is_empty());
+    let init = cabi_in(fresh.path(), &["init"]);
+    assert!(init.status.success());
+    assert!(init.stderr.is_empty());
+    assert!(!fresh.path().join("docs/cabi_config.json").exists());
+
+    let dir = TempDir::with_docs("ignore-config-malformed");
+    dir.write_config("{not json");
+    let schema = cabi_in(dir.path(), &["schema"]);
+    assert!(schema.status.success());
+    assert!(schema.stderr.is_empty());
+    let init = cabi_in(dir.path(), &["init"]);
+    assert!(init.status.success());
+    assert!(init.stderr.is_empty());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/cabi_config.json")).expect("read config"),
+        "{not json"
+    );
+}

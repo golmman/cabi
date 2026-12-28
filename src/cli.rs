@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 
+use cabi::config::{Config, id_format_error, load_config, validate_id};
 use cabi::model::{Item, Status};
 use cabi::schema::item_schema;
 use cabi::storage::{init_backlog_files, read_archive, read_backlog, write_archive, write_backlog};
@@ -152,7 +153,23 @@ fn run_init(human: bool) -> Result<u8, String> {
     Ok(0)
 }
 
+fn config_or_error(human: bool) -> Result<Config, String> {
+    load_config().map_err(|error| command_error(human, &error.to_string()))
+}
+
+fn check_requested_id(id: &str, prefix: &str, human: bool) -> Result<(), String> {
+    if validate_id(id, prefix) {
+        Ok(())
+    } else {
+        Err(command_error(
+            human,
+            &format!("invalid id {id:?}: {}", id_format_error(prefix)),
+        ))
+    }
+}
+
 fn run_list(human: bool) -> Result<u8, String> {
+    let _config = config_or_error(human)?;
     let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
     if human {
         if !items.is_empty() {
@@ -168,6 +185,8 @@ fn run_list(human: bool) -> Result<u8, String> {
 }
 
 fn run_read(id: &str, human: bool) -> Result<u8, String> {
+    let config = config_or_error(human)?;
+    check_requested_id(id, &config.issue_prefix, human)?;
     let backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
     let archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
     let item = backlog
@@ -179,6 +198,7 @@ fn run_read(id: &str, human: bool) -> Result<u8, String> {
 }
 
 fn run_next(human: bool) -> Result<u8, String> {
+    let _config = config_or_error(human)?;
     let items = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
     let item = items
         .into_iter()
@@ -195,6 +215,8 @@ fn run_transition(id: &str, status: &str, human: bool) -> Result<u8, String> {
         .parse::<Status>()
         .map_err(|error| command_error(human, &error.to_string()))?;
 
+    let config = config_or_error(human)?;
+    check_requested_id(id, &config.issue_prefix, human)?;
     let mut backlog = read_backlog().map_err(|error| command_error(human, &error.to_string()))?;
     let mut archive = read_archive().map_err(|error| command_error(human, &error.to_string()))?;
 

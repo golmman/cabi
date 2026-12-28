@@ -31,7 +31,7 @@
   "description": "A backlog item.",
   "properties": {
     "id": {
-      "description": "Unique item identifier, `I` followed by an integer (`I0`, `I1`, ...).",
+      "description": "Unique item identifier, configured prefix (default `I`) followed by an integer (`I0`, `I1`, ...).",
       "type": "string"
     },
     "priority": {

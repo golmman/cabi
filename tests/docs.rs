@@ -124,3 +124,26 @@ fn readme_documents_init_and_manual_bootstrap_steps() {
         "README should state init never overwrites files"
     );
 }
+
+#[test]
+fn docs_document_config_file_and_default_prefix() {
+    for (name, doc) in [
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        for token in [
+            "docs/cabi_config.json",
+            "issue_prefix",
+            "default `I`",
+            "ASCII letters",
+            "digits",
+            "-",
+            "_",
+        ] {
+            assert!(
+                doc.contains(token),
+                "{name} missing config documentation token {token:?}"
+            );
+        }
+    }
+}
