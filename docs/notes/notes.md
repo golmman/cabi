@@ -124,3 +124,14 @@ Add a section for a proposed workflow with `cabi`.
     * `draft <itemid>/plan(s)`
     * `execute <itemid>/plan(s)`
     * `brainstorm with the user about unit tests`
+
+---
+
+New proposed features:
+
+* config
+  * path and filename for `cabi_backlog.jsonl`, `cabi_archive.jsonl` and `cabi_config.json`
+    * default: `docs/` with the given names
+  * path for plans, default `docs/plans/<itemid>/`
+* validate paths and names
+  * an item must have at least a short `<itempath>/<itemid>/details.md`
