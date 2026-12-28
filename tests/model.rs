@@ -3,6 +3,18 @@ use std::str::FromStr;
 use cabi::model::{Item, Status};
 
 #[test]
+fn missing_priority_is_rejected() {
+    let result =
+        Item::from_json_line(r#"{"id":"I0","title":"No priority","status":"proposed","tags":[]}"#);
+    assert!(result.is_err());
+    let message = result.expect_err("missing priority must fail").to_string();
+    assert!(
+        message.contains("priority"),
+        "unexpected message: {message}"
+    );
+}
+
+#[test]
 fn item_json_roundtrip() {
     let item = Item {
         id: "I3".to_string(),

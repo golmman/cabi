@@ -72,8 +72,8 @@ cabi schema              # print the JSON schema for backlog items
 
 Output is JSON by default; add `--human` for human-readable output. The
 `--human` flag is global and works before or after the subcommand. All commands
-except `transition` are read-only. For anything else use plain shell tools
-(`grep`, `sed`, `jq`, ...) on the JSONL files.
+except `init` and `transition` are read-only. For anything else use plain shell
+tools (`grep`, `sed`, `jq`, ...) on the JSONL files.
 
 ### Bootstrap a project
 

@@ -123,6 +123,14 @@ fn readme_documents_init_and_manual_bootstrap_steps() {
         readme.contains("never overwrites"),
         "README should state init never overwrites files"
     );
+    assert!(
+        readme.contains("`init` and `transition` are read-only"),
+        "README should identify both init and transition as writing commands"
+    );
+    assert!(
+        !readme.contains("except `transition` are read-only"),
+        "README must not claim init is read-only"
+    );
 }
 
 #[test]

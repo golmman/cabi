@@ -3,6 +3,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use schemars::JsonSchema;
+use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// Status of a backlog item.
@@ -102,7 +103,54 @@ impl<'de> Deserialize<'de> for RequiredPriority {
     where
         D: Deserializer<'de>,
     {
-        Option::<i64>::deserialize(deserializer).map(Self)
+        struct RequiredPriorityVisitor;
+
+        impl<'de> Visitor<'de> for RequiredPriorityVisitor {
+            type Value = RequiredPriority;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("an integer priority or null")
+            }
+
+            fn visit_unit<E>(self) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Ok(RequiredPriority(None))
+            }
+
+            fn visit_none<E>(self) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Ok(RequiredPriority(None))
+            }
+
+            fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+            where
+                D: Deserializer<'de>,
+            {
+                i64::deserialize(deserializer).map(|priority| RequiredPriority(Some(priority)))
+            }
+
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                Ok(RequiredPriority(Some(value)))
+            }
+
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E>
+            where
+                E: de::Error,
+            {
+                i64::try_from(value)
+                    .map(|priority| RequiredPriority(Some(priority)))
+                    .map_err(|_| E::custom("priority out of range"))
+            }
+        }
+
+        deserializer.deserialize_any(RequiredPriorityVisitor)
     }
 }
 
