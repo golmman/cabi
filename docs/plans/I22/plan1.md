@@ -8,9 +8,19 @@ I21, leaving publishing to the user.
 ## Steps
 
 1. Confirm I20 and I21 are done and the tree is clean.
-2. Bump the crate version from `0.3.0` to `0.4.0` in `Cargo.toml` and refresh
+2. Perform an architecture/code/docs audit/review against the PRD and current
+   behavior:
+   * Review architecture and code quality: dead code, duplicated paths, error
+     handling, storage/validation consistency and test coverage.
+   * Review documentation for drift: README, AGENTS.md, CLI help, schema,
+     validation rules, item `details.md` and plan/report coverage.
+   * Check repository hygiene and backlog/archive consistency, including tags
+     and leftover files; do not touch `docs/notes/`.
+   * Fix small issues found with focused tests and record all findings,
+     follow-ups or accepted risks in the report before tagging.
+3. Bump the crate version from `0.3.0` to `0.4.0` in `Cargo.toml` and refresh
    `Cargo.lock`; confirm `cabi --version` reports `0.4.0`.
-3. Verify:
+4. Verify:
    * `cargo fmt --check`
    * `cargo clippy --all-targets -- -D warnings`
    * `cargo test`
@@ -18,11 +28,11 @@ I21, leaving publishing to the user.
    * `cargo run -- --human schema` matches `docs/schema.json`
    * `cargo package --list` excludes notes, plans and backlog/archive files
    * `cargo publish --dry-run`
-4. Commit the release changes and create annotated tag `v0.4.0`.
-5. Write `docs/plans/I22/report1.md` with the checks, local tag/commit and
-   short release notes covering configurable paths and path/details
-   validation.
-6. Transition `I22` to `done` and update backlog priorities as needed; do not
+5. Commit the release changes and create annotated tag `v0.4.0`.
+6. Write `docs/plans/I22/report1.md` with the audit findings, checks, local
+   tag/commit and short release notes covering configurable paths and
+   path/details validation.
+7. Transition `I22` to `done` and update backlog priorities as needed; do not
    run `cargo publish`, push tags or create the GitHub release. The user does
    those separately.
 
@@ -32,8 +42,8 @@ I21, leaving publishing to the user.
 * All formatting, lint, test, validation, schema, package-list and dry-run
   checks pass.
 * Release commit and local annotated tag `v0.4.0` exist.
-* `docs/plans/I22/report1.md` contains the release notes and verification
-  summary.
+* `docs/plans/I22/report1.md` contains the audit findings, release notes and
+  verification summary.
 * Backlog validates after status and priority updates.
 * Closing the item does not require `cargo publish` or publishing credentials.
 

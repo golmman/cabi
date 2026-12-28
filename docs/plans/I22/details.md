@@ -5,6 +5,11 @@ archive, config and plans paths) and I21 (path/name validation and required
 item `details.md` files) are done.
 
 Scope:
+* Perform an architecture, code and documentation audit/review before the
+  release: check code quality and structure, tests and coverage, validation
+  rules, CLI behavior, schema, README/AGENTS and collaboration rules, item
+  plans/reports and stale files. Fix small issues found and record findings,
+  remaining risks or follow-up items in the report.
 * Bump the crate version from `0.3.0` to `0.4.0` in `Cargo.toml` and refresh
   `Cargo.lock`.
 * Verify formatting, lints, tests, backlog validation, schema, package contents
