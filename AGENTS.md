@@ -71,7 +71,7 @@ user's and may be ignored except for the PRD.
 
 For each item create `docs/plans/<itemid>/` containing:
 
-* item details,
+* item details in `details.md` (for example `docs/plans/I1/details.md`),
 * one or more implementation plans named `plan<N>.md`,
 * a report `report<N>.md` for each implemented plan, recording challenges,
   surprises and deviations from the plan.

@@ -160,6 +160,54 @@ are workflow rules maintained by hand; validation enforces id format and
 uniqueness (not id ordering or contiguity), plus priority uniqueness, ascending
 order and the priority-`0` requirements separately.
 
+## Proposed workflow
+
+### General flow
+
+* The human describes their goals and prompts the agent.
+* The agent adds and refines backlog items via file edits.
+* The agent stores detailed backlog item descriptions, goals and context
+  separately in a details file, conventionally `docs/plans/<itemid>/details.md`
+  (for example `docs/plans/I1/details.md`).
+* The agent validates the backlog and archive files with `cabi validate` and
+  fixes any errors.
+* The human inspects the state of the backlog with `cabi read`, `cabi list` and
+  `cabi next`.
+* The agent implements an item, or parts of it.
+* The agent transitions item status with `cabi transition`.
+
+### Collaboration rules
+
+* The AI coding agent runs in a sandbox and is encouraged to modify the sandbox
+  as needed.
+* The user keeps notes in `docs/notes/`; AI agents can ignore these notes
+  except for the PRD.
+* All code and documentation is written by AI agents.
+* Humans may read and steer via prompts.
+* Work is planned in a backlog maintained by agents.
+* For each backlog item:
+  * create a directory `docs/plans/<itemid>/` containing the item details
+    (conventionally `details.md`), plans and reports;
+  * split the backlog item into multiple implementation plans named
+    `plan<N>.md`;
+  * require at least one plan per backlog item;
+  * create a `report<N>.md` after each implementation, recording challenges,
+    surprises and deviations from the plan.
+* A session can be one of:
+  * **Refinement**: add and refine backlog items.
+  * **Drafting**: draft one or more plans.
+  * **Execution**: verify a plan, execute it and create its report.
+  * **Brainstorming**: align with the user on goals.
+* At most one plan may be implemented during an execution session.
+* Update the backlog as needed in any session type.
+* Try to keep sessions and plans short.
+* Keep commit messages short; documentation is done in `docs/`, not in commit
+  messages, for example:
+  * `refine backlog items I6, I2`
+  * `draft <itemid>/plan(s)`
+  * `execute <itemid>/plan(s)`
+  * `brainstorm with the user about unit tests`
+
 ## For humans
 
 Prompt the agent with your goals. The agent adds and refines backlog items,

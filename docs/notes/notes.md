@@ -86,3 +86,41 @@ Refinement session.
 * set I11 and I12 to "proposed" status 
 * check state of I18
 * new item: `cabi next` show
+
+---
+
+Add a section for a proposed workflow with `cabi`.
+
+* general flow
+  * human describes their goals, prompts the agent
+  * agent adds and refines backlog items via file edits
+  * agent stores detailled backlog item descriptions, goals, etc. separately
+  * agent validates backlog and archive files via `cabi validate`, errors are fixed
+  * human inspect the state of the backlog via `cabi read`, `cabi list`, `cabi next`
+  * agent implements an item or parts of it
+  * agent transitions item status via `cabi transition`
+* collaboration rules
+  * the ai coding agent runs in a sandbox
+  * the ai coding agent is encouraged to modify the sandbox as needed
+  * the user keeps notes in `docs/notes/`, ai agents can ignore these
+  * all code and documentation is written by ai agents
+  * humans may read and steer via prompts
+  * work is planned in a backlog maintained by agents
+  * for each backlog item:
+    * create a directory `docs/plans/<itemid>/` where a plans, reports and item details belong
+    * split the backlog item into multiple implementation plans `plan<N>.md`
+    * at least one plan per backlog item
+    * after each implementation a `report<N>.md` is created, which records challenges, surprises and deviations from the plan
+  * a session can be one of
+    * Refinement: add and refine backlog items
+    * Drafting: draft one or more plans
+    * Execution: verify plan, then execute it, create report
+    * Brainstorming: goal alignment with the user
+  * at most one plan must be implemented during an execution session
+  * update the backlog as needed in either session type
+  * try to keep sessions and plans short
+  * keep commit messages short, documentation is done in `docs/` not in commit-messages, e.g.:
+    * `refine backlog items I6, I2`
+    * `draft <itemid>/plan(s)`
+    * `execute <itemid>/plan(s)`
+    * `brainstorm with the user about unit tests`
