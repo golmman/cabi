@@ -143,5 +143,6 @@ Todos for Release 0.5.0
 * make `--human` behaviour the default, `--json` for json output
 * `cabi list` shows a markdown table with aligned columns
   * shows no tags
+* add changelog file
 * general project review, audit, cleanup
 * publish preparations (actual publish is done by user)
