@@ -72,20 +72,21 @@ user's and may be ignored except for the PRD.
 * Run `cabi validate` (or `cargo run -- validate`) after backlog edits and fix
   errors.
 * Regenerate `docs/schema.json` after schema-affecting changes with
-  `cabi --human schema > docs/schema.json` (or via `cargo run --`).
+  `cabi schema > docs/schema.json` (or via `cargo run --`).
 
 ## CLI conventions
 
-* CLI output is JSON by default; `--human` (global, before or after the
-  subcommand) selects human-readable output.
+* CLI output is human-readable by default; `--json` (global, before or after
+  the subcommand) selects compact JSON output.
 * `--config <path>` (global, before or after the subcommand) selects the
   optional config file path; it defaults to `docs/cabi_config.json`. All
   commands that read or write files use the resolved configured paths; `init`
   creates the configured backlog/archive files without overwriting them, and
   `schema` ignores config.
+* `cabi list` human output is an aligned markdown table without tags.
 * `validate` exits `0` when valid and `1` when invalid; runtime errors exit `1`
-  with a JSON `{"error":"..."}` on stderr (or plain text with `--human`); CLI
-  usage errors exit `2`.
+  with a plain message on stderr (or a JSON `{"error":"..."}` with `--json`);
+  CLI usage errors exit `2`.
 
 ## Item directories
 

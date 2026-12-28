@@ -13,13 +13,13 @@ use cabi::validate::validate_configured;
 
 /// Minimalistic backlog item system for human/AI collaboration.
 ///
-/// Output is JSON by default; pass `--human` for human-readable output.
+/// Output is human-readable by default; pass `--json` for JSON output.
 #[derive(Debug, Parser)]
 #[command(name = "cabi", version, about)]
 pub struct Cli {
-    /// Use human-readable output instead of JSON.
+    /// Use JSON output instead of human-readable output.
     #[arg(long, global = true)]
-    pub human: bool,
+    pub json: bool,
 
     /// Path to the optional project config file.
     #[arg(long, global = true, default_value = CONFIG_PATH)]
@@ -57,7 +57,7 @@ pub enum Command {
 
 impl Cli {
     pub fn run(self) -> Result<u8, String> {
-        let human = self.human;
+        let human = !self.json;
         let config_path = &self.config;
         match self.command {
             Command::Init => run_init(human, config_path),
@@ -138,6 +138,66 @@ fn format_item_human(item: &Item) -> String {
     )
 }
 
+fn escape_table_cell(value: &str) -> String {
+    value.replace('|', "\\|").replace(['\r', '\n'], " ")
+}
+
+fn format_list_table(items: &[Item]) -> String {
+    let headers = ["id", "priority", "title", "status"];
+    let rows: Vec<[String; 4]> = items
+        .iter()
+        .map(|item| {
+            [
+                escape_table_cell(&item.id),
+                item.priority
+                    .map_or_else(|| "null".to_string(), |priority| priority.to_string()),
+                escape_table_cell(&item.title),
+                item.status.to_string(),
+            ]
+        })
+        .collect();
+
+    let mut widths = headers.map(|header| header.chars().count().max(3));
+    for row in &rows {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = (*width).max(cell.chars().count());
+        }
+    }
+
+    let format_row = |cells: [&str; 4]| {
+        let mut line = String::from("|");
+        for (index, cell) in cells.iter().enumerate() {
+            let width = widths[index];
+            line.push(' ');
+            line.push_str(cell);
+            line.push_str(&" ".repeat(width - cell.chars().count()));
+            line.push_str(" |");
+        }
+        line
+    };
+
+    let header_line = format_row(headers);
+    let separator = {
+        let mut line = String::from("|");
+        for width in widths {
+            line.push(' ');
+            line.push_str(&"-".repeat(width));
+            line.push_str(" |");
+        }
+        line
+    };
+    let mut lines = vec![header_line, separator];
+    for row in &rows {
+        lines.push(format_row([
+            row[0].as_str(),
+            row[1].as_str(),
+            row[2].as_str(),
+            row[3].as_str(),
+        ]));
+    }
+    lines.join("\n")
+}
+
 fn run_init(human: bool, config_path: &Path) -> Result<u8, String> {
     let config = config_or_error(human, config_path)?;
     let paths = ProjectPaths::from_config(&config);
@@ -191,8 +251,7 @@ fn run_list(human: bool, config_path: &Path) -> Result<u8, String> {
         read_items(&paths.backlog).map_err(|error| command_error(human, &error.to_string()))?;
     if human {
         if !items.is_empty() {
-            let blocks: Vec<String> = items.iter().map(format_item_human).collect();
-            println!("{}", blocks.join("\n\n"));
+            println!("{}", format_list_table(&items));
         }
     } else {
         let json = serde_json::to_string(&items)

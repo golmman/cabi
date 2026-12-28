@@ -82,6 +82,10 @@ toolchain.
 
 There is no install or uninstall script.
 
+## Changelog
+
+Release notes are tracked in [CHANGELOG.md](CHANGELOG.md).
+
 ## Usage
 
 ```sh
@@ -95,8 +99,8 @@ cabi schema              # print the JSON schema for backlog items
 cabi --config my.json validate # use a custom config file path
 ```
 
-Output is JSON by default; add `--human` for human-readable output. The
-`--human` and `--config` flags are global and work before or after the
+Output is human-readable by default; add `--json` for compact JSON output. The
+`--json` and `--config` flags are global and work before or after the
 subcommand. All commands except `init` and `transition` are read-only. For
 anything else use plain shell tools (`grep`, `sed`, `jq`, ...) on the JSONL
 files.
@@ -119,18 +123,20 @@ The remaining setup is manual:
 
 ### Output and errors
 
-* JSON output is compact and written to stdout, one line per command.
-* `--human` prints labeled fields (`id`, `priority`, `title`, `status`, `tags`);
-  list items are separated by blank lines, and an empty tag list is shown as
-  `-`.
-* `validate` prints `{"valid":true}` when the files are valid, or
-  `{"valid":false,"errors":[...]}` otherwise. With `--human` it prints `valid`
-  or one `path:line: message` (or `path: message`) error per line. It exits `0`
+* Human-readable output is written to stdout. `read`, `next` and `transition`
+  print labeled fields (`id`, `priority`, `title`, `status`, `tags`); an empty
+  tag list is shown as `-`.
+* `--json` prints compact JSON to stdout, one line per command.
+* `list` prints an aligned markdown table with columns `id`, `priority`,
+  `title` and `status` and no tags; an empty backlog prints nothing. With
+  `--json` it prints a JSON array in file order (`[]` for an empty backlog).
+* `validate` prints `valid` when the files are valid, or one
+  `path:line: message` (or `path: message`) error per line. With `--json` it
+  prints `{"valid":true}` or `{"valid":false,"errors":[...]}`. It exits `0`
   when valid and `1` when invalid.
-* `list` prints a JSON array in file order (`[]` for an empty backlog; no output
-  with `--human`). `read` searches the backlog, then the archive. `next` returns
-  the priority `0` backlog item, including `doing` items; a blocked item cannot
-  have priority `0`.
+* `read` searches the backlog, then the archive. `next` returns the priority
+  `0` backlog item, including `doing` items; a blocked item cannot have
+  priority `0`.
 * `transition <id> <status>` allows all status changes. Changing to the same
   status is a successful no-op that writes nothing. Entering `proposed` sets
   priority to `null` (`priority: null` in human output) and moves the item into
@@ -142,22 +148,24 @@ The remaining setup is manual:
   the archive, preserving archive order. Leaving `done` (for a non-proposed
   status) removes the item from the archive and inserts it into the backlog
   sorted by ascending priority.
-* `schema` prints the compact JSON schema by default or pretty-printed JSON with
-  `--human`; it matches `docs/schema.json` and reads or writes no backlog files.
-* `init` prints `{"created":[...],"skipped":[...]}` in fixed order (backlog,
-  archive) using the configured paths. With `--human` it prints `created <path>` and `skipped <path>` lines
-  and prints nothing when all files already exist. It only provisions missing
-  files and does not read or validate existing ones.
+* `schema` prints pretty-printed JSON by default; with `--json` it prints the
+  compact JSON schema. It matches `docs/schema.json` and reads or writes no
+  backlog files.
+* `init` prints `created <path>` and `skipped <path>` lines and prints nothing
+  when all files already exist. With `--json` it prints
+  `{"created":[...],"skipped":[...]}` in fixed order (backlog, archive) using
+  the configured paths. It only provisions missing files and does not read or
+  validate existing ones.
 * Runtime errors (unknown id, missing or malformed files, invalid or malformed
   config, invalid id for the configured prefix, invalid status, blocked priority
-  `0`, missing priority `0` item, I/O errors) exit `1` with
-  `{"error":"..."}` on stderr. With `--human` the error is a plain message.
-  CLI usage errors exit `2`.
+  `0`, missing priority `0` item, I/O errors) exit `1` with a plain message on
+  stderr; with `--json` the error is `{"error":"..."}` on stderr. CLI usage
+  errors exit `2`.
 
 Regenerate the checked-in schema after schema-affecting changes with:
 
 ```sh
-cabi --human schema > docs/schema.json
+cabi schema > docs/schema.json
 ```
 
 ### Validation rules

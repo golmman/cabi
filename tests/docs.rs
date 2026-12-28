@@ -24,7 +24,7 @@ fn readme_documents_cli_surface_paths_and_schema() {
         );
     }
     for token in [
-        "--human",
+        "--json",
         "docs/cabi_backlog.jsonl",
         "docs/cabi_archive.jsonl",
         "docs/schema.json",
@@ -88,7 +88,7 @@ fn agents_documents_commands_validation_and_workflow_terms() {
         );
     }
     for token in [
-        "--human",
+        "--json",
         "cabi validate",
         "docs/plans/<itemid>/",
         "plan<N>.md",
@@ -223,5 +223,48 @@ fn docs_document_path_validation_and_required_details_files() {
                 "{name} missing path/details validation token {token:?}"
             );
         }
+    }
+}
+
+#[test]
+fn docs_document_human_default_json_flag_and_markdown_list() {
+    for (name, doc) in [
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        for token in ["--json", "human-readable by default"] {
+            assert!(
+                doc.contains(token),
+                "{name} missing output-mode documentation token {token:?}"
+            );
+        }
+        assert!(
+            !doc.contains("--human"),
+            "{name} should not mention removed --human flag"
+        );
+    }
+    let readme = read_doc("README.md");
+    for token in ["markdown table", "no tags", "aligned"] {
+        assert!(
+            readme.contains(token),
+            "README missing list table documentation token {token:?}"
+        );
+    }
+}
+
+#[test]
+fn changelog_documents_releases_and_current_version() {
+    let changelog = read_doc("CHANGELOG.md");
+    for token in [
+        "0.5.0",
+        "0.4.0",
+        "0.3.0",
+        "0.2.0",
+        "0.1.0",
+        "--json",
+        "markdown table",
+        "changelog",
+    ] {
+        assert!(changelog.contains(token), "CHANGELOG.md missing {token:?}");
     }
 }
