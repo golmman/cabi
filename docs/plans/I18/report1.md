@@ -40,6 +40,13 @@ GitHub release remain blocked on missing credentials, so `I18` is marked
   `priority: null`, stay in the backlog without participating in priority
   ordering, and get the next free priority when leaving `proposed`.
 
+## Resolution
+
+On 2026-12-28 the user reported that `0.3.0` is published on crates.io;
+therefore the publish blocker is resolved. `I18` was transitioned to `done` and
+moved to the archive. The backlog now only holds the proposed items `I11` and
+`I12`, so no priority `0` item is needed.
+
 ## Blockers and next steps
 
 * No crates.io token is available in this environment (`CARGO_REGISTRY_TOKEN`

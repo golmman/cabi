@@ -14,3 +14,4 @@
 {"id":"I16","priority":0,"title":"Add config file for issue id prefix","status":"done","tags":["config","cli","v0.3.0"]}
 {"id":"I17","priority":0,"title":"Add proposed status with null priority","status":"done","tags":["core","workflow","v0.3.0"]}
 {"id":"I19","priority":0,"title":"Perform thorough project audit, review and cleanup","status":"done","tags":["audit","quality","v0.3.0"]}
+{"id":"I18","priority":0,"title":"Prepare 0.3.0 cargo publish","status":"done","tags":["release","v0.3.0"]}
