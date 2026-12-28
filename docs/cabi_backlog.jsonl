@@ -1,7 +1,2 @@
-{"id":"I23","priority":0,"title":"Make human output default and add --json","status":"todo","tags":["cli","v0.5.0"]}
-{"id":"I24","priority":1,"title":"Show cabi list as aligned markdown table","status":"todo","tags":["cli","v0.5.0"]}
-{"id":"I25","priority":2,"title":"Add CHANGELOG.md release history","status":"todo","tags":["docs","release","v0.5.0"]}
-{"id":"I26","priority":3,"title":"Audit, review and clean up project","status":"todo","tags":["audit","quality","v0.5.0"]}
-{"id":"I27","priority":4,"title":"Prepare 0.5.0 release","status":"todo","tags":["release","v0.5.0"]}
 {"id":"I11","priority":null,"title":"Set up cargo-dist release workflow","status":"proposed","tags":["release","later"]}
 {"id":"I12","priority":null,"title":"Add CI workflow for fmt, clippy and tests","status":"proposed","tags":["ci"]}
