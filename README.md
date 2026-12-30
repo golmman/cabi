@@ -57,7 +57,7 @@ Projects can optionally customize the item id prefix and file locations with
   contain the `<itemid>` placeholder exactly once. Path settings must not
   contain NUL bytes, and the backlog, archive and selected config path must not
   resolve to the same path as each other. These settings are validated without
-  requiring the files to exist. The planned details files are not required by
+  requiring the files to exist. Item details files are not required by
   `schema`.
 * Unknown fields are rejected.
 * The config file itself defaults to `docs/cabi_config.json`. Select another
@@ -205,8 +205,8 @@ cabi schema > docs/schema.json
 * `done` items are only in the archive and non-`done` items only in the
   backlog, so proposed items are never archived;
 * `blocked` items never have priority `0`;
-* every item in the backlog and archive has a short, non-empty `details.md` as
-  a regular file under the configured plans path (resolved by replacing
+* every item in the backlog and archive has a non-empty `details.md` as a
+  regular file under the configured plans path (resolved by replacing
   `<itemid>` with the item id); missing, non-file or blank-only details files
   are reported with the item id and expected path; `plan<N>.md` files are
   optional in a valid backlog state.
@@ -228,8 +228,8 @@ priority-`0` requirements separately.
 * The human describes their goals and prompts the agent.
 * The agent adds and refines backlog items via file edits.
 * The agent stores detailed backlog item descriptions, goals and context
-  separately in a details file, conventionally `docs/plans/<itemid>/details.md`
-  (for example `docs/plans/I1/details.md`).
+  separately in `details.md` under the configured plans path (default
+  `docs/plans/<itemid>/details.md`, for example `docs/plans/I1/details.md`).
 * The agent validates the backlog and archive files with `cabi validate` and
   fixes any errors.
 * The human inspects the state of the backlog with `cabi read`, `cabi list` and
@@ -248,8 +248,9 @@ priority-`0` requirements separately.
 * Humans may read and steer via prompts.
 * Work is planned in a backlog maintained by agents.
 * For each backlog item:
-  * create a directory `docs/plans/<itemid>/` containing the item details
-    (conventionally `details.md`), plans and reports;
+  * create the item directory resolved from `plans_path` (default
+    `docs/plans/<itemid>/`) containing the required `details.md`, plans and
+    reports;
   * split the backlog item into implementation plans named `plan<N>.md`;
   * items may exist with only `details.md` before plans are drafted, while at
     least one plan is required to execute a backlog item;

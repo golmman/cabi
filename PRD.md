@@ -29,8 +29,8 @@ edits followed by validation.
 
 * The human describes goals and prompts the agent.
 * The agent adds and refines backlog items by editing the backlog file.
-* The agent stores detailed item context separately, conventionally in
-  `docs/plans/<itemid>/details.md`.
+* The agent stores detailed item context separately in `details.md` under the
+  configured plans path (default `docs/plans/<itemid>/`).
 * The agent validates the backlog and archive with `cabi validate` and fixes
   any reported errors.
 * The human inspects the state with `cabi read`, `cabi list` and `cabi next`.
