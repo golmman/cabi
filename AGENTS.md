@@ -18,9 +18,9 @@ user's and may be ignored.
   current directory unless absolute. `backlog_path`, `archive_path` and the
   selected config path must be non-empty paths with a non-empty filename
   component; `plans_path` must be non-empty and contain `<itemid>` exactly once;
-  path settings must not contain NUL bytes and backlog/archive must not resolve
-  to the same path. Path settings are validated without requiring the files to
-  exist. Select a different config file path with the global `--config <path>`
+  path settings must not contain NUL bytes and the backlog, archive and selected
+  config path must not resolve to the same path as each other. Path settings are
+  validated without requiring the files to exist. Select a different config file path with the global `--config <path>`
   option (default `docs/cabi_config.json`).
 * Item ids use the configured prefix (default `I`) followed by digits with no
   leading zeros. Accepted prefixes are non-empty strings of ASCII letters,
@@ -36,10 +36,13 @@ user's and may be ignored.
   and `schema`.
 * Never reuse an item id. Use the next unused id with the configured prefix
   (default `I0`, `I1`, ...). This sequential workflow rule is maintained by
-  hand; the validator enforces id format and uniqueness, not id ordering or
-  contiguity.
+  hand; the validator enforces id format and global uniqueness, not id ordering
+  or contiguity.
 * Keep priorities unique integers; lowest number is highest priority, `0` is
-  next, and priorities can be recycled (renumber as needed).
+  next, and priorities can be recycled (renumber as needed). Prioritized backlog
+  priorities must be contiguous from `0` through `n - 1`. Archived `done` items
+  keep historical priorities exempt from ordering, uniqueness and contiguity
+  rules, but still require non-negative integers.
 * The priority `0` item is always next; do not execute a lower-priority item
   ahead of it.
 * Status is one of `todo`, `doing`, `blocked`, `proposed`, `done`.
@@ -50,22 +53,27 @@ user's and may be ignored.
   backlogs are valid without priority `0`.
 * Keep items short: the backlog is a ledger, not a detailed spec. Store details
   in `docs/plans/<itemid>/` (or the configured `plans_path`).
-* Validation rules include: configured path/name settings are valid; both files
-  exist and contain no blank lines; valid
-  JSON/JSONL using only `id`, `priority`, `title`, `status` and `tags` (`tags`
-  defaults to `[]`); valid statuses; ids formatted as `<prefix><digits>` (default
-  prefix `I`) without leading zeros and unique across backlog and archive (id
-  ordering and contiguity are not enforced); title at most 60 characters;
-  proposed items must have nullable priority `null` and non-proposed items an
-  integer priority `>= 0`; prioritized backlog items have unique priorities,
-  sorted ascending, include priority `0` whenever any prioritized item exists,
-  and appear before proposed items (proposed items have `null` priority and
-  unconstrained relative order); `done` only in the archive and non-`done` only
-  in the backlog; `blocked` items never at priority `0`; every backlog and
-  archived item has a non-empty `details.md` regular file under the resolved
-  configured plans path (missing, non-file or blank-only details files are
-  validation errors naming the item and expected path). Validation collects all
-  independent config, file and details errors without modifying files.
+* Validation rules include: configured path/name settings are valid, including
+  rejecting a selected config path that resolves to the same path as backlog or
+  archive; backlog and archive exist as regular files and contain no blank
+  lines; valid JSON/JSONL using only `id`, `priority`, `title`, `status` and
+  `tags` (`tags` defaults to `[]`); valid statuses; ids formatted as
+  `<prefix><digits>` (default prefix `I`) without leading zeros and unique
+  across backlog and archive (id ordering and contiguity are not enforced);
+  titles are non-empty/non-blank and at most 60 characters; proposed items must
+  have nullable priority `null` and non-proposed items an integer priority
+  `>= 0`; prioritized backlog items have unique priorities contiguous from `0`
+  through `n - 1`, sorted ascending, include priority `0` whenever any
+  prioritized item exists, and appear before proposed items (proposed items
+  have `null` priority and unconstrained relative order); archived `done` items
+  keep historical priorities exempt from ordering, uniqueness and contiguity
+  rules while remaining non-negative integers; `done` only in the archive and
+  non-`done` only in the backlog; `blocked` items never at priority `0`; every
+  backlog and archived item has a non-empty `details.md` regular file under the
+  resolved configured plans path (missing, non-file or blank-only details files
+  are validation errors naming the item and expected path); `plan<N>.md` files
+  are optional in a valid backlog state. Validation collects all independent
+  config, file and details errors without modifying files.
 * Change statuses, priorities and archive membership by hand in the JSONL
   files, then run `cabi validate`. Setting an item to `proposed` sets its
   priority to `null` and keeps it in the backlog; leaving `proposed` for another
@@ -101,11 +109,13 @@ containing:
 * item details in `details.md` (for example `docs/plans/I1/details.md`),
   required for every backlog and archived item and validated by `cabi validate`
   as a non-empty regular file,
-* one or more implementation plans named `plan<N>.md`,
+* implementation plans named `plan<N>.md`, optional in a valid backlog state
+  and typically drafted in separate sessions,
 * a report `report<N>.md` for each implemented plan, recording challenges,
   surprises and deviations from the plan.
 
-At least one plan is required per backlog item.
+An item may exist with only `details.md` before plans are drafted, while at
+least one plan is required to execute a backlog item.
 
 ## Sessions
 

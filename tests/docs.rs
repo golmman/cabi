@@ -296,3 +296,39 @@ fn changelog_documents_releases_and_current_version() {
         assert!(changelog.contains(token), "CHANGELOG.md missing {token:?}");
     }
 }
+
+#[test]
+fn docs_document_strict_validation_and_optional_plans() {
+    for (name, doc) in [
+        ("PRD.md", read_doc("PRD.md")),
+        ("README.md", read_doc("README.md")),
+        ("AGENTS.md", read_doc("AGENTS.md")),
+    ] {
+        let normalized = doc
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        for token in [
+            "contiguous",
+            "exempt",
+            "historical priorities",
+            "non-empty/non-blank",
+            "regular file",
+            "config path",
+            "the same path",
+            "never reuse",
+            "ordering",
+            "contiguity",
+            "details.md",
+            "plan<N>.md",
+            "optional",
+            "at least one plan",
+        ] {
+            assert!(
+                normalized.contains(&token.to_lowercase()),
+                "{name} missing strict validation documentation token {token:?}"
+            );
+        }
+    }
+}

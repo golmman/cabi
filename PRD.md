@@ -47,7 +47,7 @@ Backlog data is stored as JSON Lines, one item object per line:
   `proposed`.
 * `docs/cabi_archive.jsonl` — completed items: `done`.
 
-Both files must exist; `cabi` never creates or modifies them.
+Both files must exist as regular files; `cabi` never creates or modifies them.
 
 An optional `docs/cabi_config.json` customizes:
 
@@ -68,9 +68,10 @@ An optional `docs/cabi_config.json` customizes:
 * Paths are relative to the current directory unless absolute. `backlog_path`,
   `archive_path` and the selected config path must be non-empty paths with a
   non-empty filename component. `plans_path` must be non-empty and contain
-  `<itemid>` exactly once. Path settings must not contain NUL bytes, and
-  backlog and archive must not resolve to the same path. These settings are
-  validated without requiring files to exist.
+  `<itemid>` exactly once. Path settings must not contain NUL bytes, and the
+  backlog, archive and selected config path must not resolve to the same path
+  as each other. These settings are validated without requiring files to
+  exist.
 * Unknown fields are rejected.
 * A missing config file at the selected path is treated as an empty config with
   defaults.
@@ -83,15 +84,17 @@ Each item has exactly these fields:
 
 | field    | meaning |
 | -------- | ------- |
-| id       | configured prefix followed by digits with no leading zeros (`I0`, `I1`, ...); unique across backlog and archive; never reused |
-| priority | `0` or a positive integer for non-proposed items (`0` is next, lowest number is highest priority, unique among prioritized backlog items, reusable); `null` for proposed items |
-| title    | short item title, at most 60 characters |
+| id       | configured prefix followed by digits with no leading zeros (`I0`, `I1`, ...); format and global uniqueness enforced across backlog and archive; sequential allocation and "never reuse" are manual workflow rules |
+| priority | `0` or a positive integer for non-proposed items (`0` is next, lowest number is highest priority); prioritized backlog items have unique priorities contiguous from `0` through `n - 1`; priorities are reusable; `null` for proposed items |
+| title    | short non-empty/non-blank item title, at most 60 characters |
 | status   | `todo`, `doing`, `blocked`, `proposed` or `done` |
 | tags     | array of strings classifying the item (milestone, type, ...); defaults to `[]` |
 
-Sequential ids and priority numbering/recycling are workflow rules maintained
-by hand; validation enforces id format and uniqueness, not ordering or
-contiguity.
+Sequential ids, "never reuse" and priority numbering/recycling are workflow
+rules maintained by hand; validation enforces id format and global uniqueness,
+not id ordering or contiguity. Archived `done` items keep historical priorities
+that are exempt from ordering, uniqueness and contiguity rules, but remain
+non-negative integers.
 
 ### Statuses
 
@@ -102,7 +105,8 @@ contiguity.
   backlog after prioritized items, does not participate in priority ordering
   or uniqueness, and is never archived.
 * `done`: completed; lives only in the archive and has a non-negative integer
-  priority.
+  priority; archive priorities are historical and exempt from ordering,
+  uniqueness and contiguity rules.
 
 The item with priority `0` is always next. Do not execute a lower-priority
 item ahead of it. Priorities can be renumbered by hand as needed. A
@@ -131,24 +135,30 @@ Runtime errors exit `1` with a plain message on stderr (or
 `cabi validate` enforces:
 
 * configured path/name settings are valid;
-* both configured backlog and archive files exist and contain no blank lines;
+* both configured backlog and archive files exist as regular files and contain
+  no blank lines;
 * each line is valid JSON using only the fields `id`, `priority`, `title`,
   `status`, `tags` (`tags` defaults to `[]`);
 * status is valid;
-* title is at most 60 characters;
+* title is non-empty/non-blank and at most 60 characters;
 * ids match `<prefix><digits>` without leading zeros and are unique across
-  backlog and archive;
+  backlog and archive; id ordering and contiguity are not enforced, and "never
+  reuse" remains a manual workflow rule;
 * proposed items have `priority: null`; all non-proposed items (including
   archived `done` items) have a non-negative integer priority;
-* prioritized backlog items have unique priorities, sorted ascending, and
-  include priority `0` whenever any prioritized item exists; proposed items
-  appear after prioritized items in unconstrained relative order; a
-  proposed-only backlog is valid without priority `0`;
+* prioritized backlog items have unique priorities contiguous from `0`
+  through `n - 1`, sorted ascending, and include priority `0` whenever any
+  prioritized item exists; proposed items appear after prioritized items in
+  unconstrained relative order; a proposed-only backlog is valid without
+  priority `0`;
+* archived `done` items have non-negative integer priorities that are exempt
+  from ordering, uniqueness and contiguity rules;
 * `done` items are only in the archive and non-`done` items only in the
   backlog;
 * `blocked` items never have priority `0`;
 * every backlog and archived item has a non-empty `details.md` regular file
-  under the resolved configured plans path.
+  under the resolved configured plans path; `plan<N>.md` files are optional in
+  a valid backlog state and are typically drafted in separate sessions.
 
 Validation collects all independent config, file and item-details errors
 without modifying files.
@@ -158,9 +168,11 @@ without modifying files.
 For each backlog and archived item, create the directory resolved from
 `plans_path` (default `docs/plans/<itemid>/`) containing:
 
-* `details.md` — non-empty item description, goals and context; required and
-  validated by `cabi validate`;
-* one or more implementation plans `plan<N>.md`;
+* `details.md` — non-empty item description, goals and context; required for
+  every item and validated by `cabi validate`;
+* implementation plans `plan<N>.md` — optional in a valid backlog state and
+  typically drafted in separate sessions; at least one plan is required to
+  execute an item;
 * one report `report<N>.md` per implemented plan, recording challenges,
   surprises and deviations.
 
