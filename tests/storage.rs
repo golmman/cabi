@@ -4,10 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use cabi::model::{Item, Status};
 use cabi::storage::{
     ARCHIVE_PATH, BACKLOG_PATH, StorageError, read_archive, read_backlog, read_items,
-    write_archive, write_backlog, write_items_atomic,
 };
 
 use common::TempDir;
@@ -29,16 +27,6 @@ impl CwdGuard {
 impl Drop for CwdGuard {
     fn drop(&mut self) {
         let _ = std::env::set_current_dir(&self.original);
-    }
-}
-
-fn item(id: &str, priority: i64, status: Status) -> Item {
-    Item {
-        id: id.to_string(),
-        priority: Some(priority),
-        title: format!("Item {id}"),
-        status,
-        tags: vec!["test".to_string()],
     }
 }
 
@@ -140,130 +128,21 @@ fn missing_file_is_an_error() {
 }
 
 #[test]
-fn atomic_write_roundtrip_is_canonical_and_cleans_up() {
-    let dir = TempDir::new("atomic-roundtrip");
-    let path = dir.path().join("nested").join("items.jsonl");
-    let items = vec![
-        item("I2", 4, Status::Blocked),
-        Item {
-            id: "I0".to_string(),
-            priority: Some(0),
-            title: "No tags".to_string(),
-            status: Status::Todo,
-            tags: Vec::new(),
-        },
-    ];
-
-    write_items_atomic(&path, &items).expect("write items");
-    let content = fs::read_to_string(&path).expect("read raw file");
-    assert!(content.ends_with('\n'));
-    assert!(!content.ends_with("\n\n"));
-    assert!(content.contains(r#""tags":[]"#));
-    assert_eq!(read_items(&path).expect("read items"), items);
-
-    let parent = path.parent().expect("parent");
-    let entries: Vec<_> = fs::read_dir(parent)
-        .expect("read dir")
-        .map(|entry| entry.expect("dir entry").file_name())
-        .collect();
-    assert_eq!(entries, vec![std::ffi::OsString::from("items.jsonl")]);
-}
-
-#[test]
-fn atomic_write_overwrites_existing_file() {
-    let dir = TempDir::new("overwrite");
-    let path = dir.path().join("items.jsonl");
-    write_items_atomic(&path, &[item("I0", 0, Status::Todo)]).expect("initial write");
-    let replacement = vec![item("I1", 1, Status::Doing), item("I2", 2, Status::Done)];
-    write_items_atomic(&path, &replacement).expect("overwrite");
-
-    assert_eq!(
-        read_items(&path).expect("read rewritten items"),
-        replacement
-    );
-    let entries: Vec<_> = fs::read_dir(dir.path())
-        .expect("read dir")
-        .map(|entry| entry.expect("dir entry").file_name())
-        .collect();
-    assert_eq!(entries, vec![std::ffi::OsString::from("items.jsonl")]);
-}
-
-#[test]
-fn empty_vec_writes_empty_file() {
-    let dir = TempDir::new("empty-write");
-    let path = dir.path().join("items.jsonl");
-    write_items_atomic(&path, &[]).expect("write empty vec");
-    assert_eq!(fs::read_to_string(&path).expect("read file"), "");
-    assert!(read_items(&path).expect("read items").is_empty());
-}
-
-#[test]
-fn write_backlog_sorts_while_write_archive_preserves_order() {
+fn read_backlog_and_archive_use_default_paths() {
     let dir = TempDir::new("backlog-archive");
     fs::create_dir_all(dir.path().join("docs")).expect("create docs dir");
     let _lock = lock_cwd();
     let _cwd = CwdGuard::change_to(dir.path());
 
-    let unsorted = vec![
-        item("I3", 5, Status::Todo),
-        item("I1", 0, Status::Doing),
-        item("I2", 2, Status::Todo),
-    ];
-    write_backlog(&unsorted).expect("write backlog");
-    let backlog = read_backlog().expect("read backlog");
-    let priorities: Vec<Option<i64>> = backlog.iter().map(|item| item.priority).collect();
-    assert_eq!(priorities, vec![Some(0), Some(2), Some(5)]);
-    assert_eq!(
-        fs::read_dir(dir.path().join("docs"))
-            .expect("read docs dir")
-            .count(),
-        1
-    );
+    let backlog_line = r#"{"id":"I1","priority":0,"title":"Open","status":"doing","tags":[]}"#;
+    let archive_line = r#"{"id":"I9","priority":0,"title":"Closed","status":"done","tags":[]}"#;
+    fs::write(dir.path().join(BACKLOG_PATH), format!("{backlog_line}\n")).expect("write backlog");
+    fs::write(dir.path().join(ARCHIVE_PATH), format!("{archive_line}\n")).expect("write archive");
 
-    write_archive(&unsorted).expect("write archive");
+    let backlog = read_backlog().expect("read backlog");
+    assert_eq!(backlog.len(), 1);
+    assert_eq!(backlog[0].id, "I1");
     let archive = read_archive().expect("read archive");
-    assert_eq!(archive, unsorted);
-
-    assert_eq!(BACKLOG_PATH, "docs/cabi_backlog.jsonl");
-    assert_eq!(ARCHIVE_PATH, "docs/cabi_archive.jsonl");
-}
-
-#[test]
-fn write_backlog_places_proposed_items_after_prioritized_stably() {
-    let dir = TempDir::new("backlog-proposed-order");
-    fs::create_dir_all(dir.path().join("docs")).expect("create docs dir");
-    let _lock = lock_cwd();
-    let _cwd = CwdGuard::change_to(dir.path());
-
-    let mut first = item("I4", 0, Status::Proposed);
-    first.priority = None;
-    let mut second = item("I2", 0, Status::Proposed);
-    second.priority = None;
-    let items = vec![
-        second.clone(),
-        item("I5", 5, Status::Todo),
-        first.clone(),
-        item("I1", 0, Status::Doing),
-        item("I3", 2, Status::Todo),
-    ];
-    write_backlog(&items).expect("write backlog");
-    let backlog = read_backlog().expect("read backlog");
-    let ids: Vec<&str> = backlog.iter().map(|item| item.id.as_str()).collect();
-    assert_eq!(ids, vec!["I1", "I3", "I5", "I2", "I4"]);
-    assert_eq!(backlog[3].priority, None);
-    assert_eq!(backlog[4].priority, None);
-}
-
-#[test]
-fn atomic_write_roundtrips_null_priority() {
-    let dir = TempDir::new("atomic-null-priority");
-    let path = dir.path().join("items.jsonl");
-    let mut proposed = item("I1", 0, Status::Proposed);
-    proposed.priority = None;
-    let items = vec![item("I0", 0, Status::Todo), proposed];
-
-    write_items_atomic(&path, &items).expect("write items");
-    let content = fs::read_to_string(&path).expect("read raw file");
-    assert!(content.contains(r#""priority":null"#));
-    assert_eq!(read_items(&path).expect("read items"), items);
+    assert_eq!(archive.len(), 1);
+    assert_eq!(archive[0].id, "I9");
 }

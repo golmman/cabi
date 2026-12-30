@@ -1,5 +1,3 @@
-use std::str::FromStr;
-
 use cabi::model::{Item, Status};
 
 #[test]
@@ -68,7 +66,7 @@ fn invalid_status_fails_deserialization() {
 }
 
 #[test]
-fn status_display_and_parse_roundtrip() {
+fn status_display_matches_serialized_name() {
     for status in [
         Status::Todo,
         Status::Doing,
@@ -77,15 +75,11 @@ fn status_display_and_parse_roundtrip() {
         Status::Done,
     ] {
         let text = status.to_string();
-        let parsed = Status::from_str(&text).expect("parse status");
-        assert_eq!(parsed, status);
         assert_eq!(
             serde_json::to_string(&status).expect("serialize status"),
             format!("\"{text}\"")
         );
     }
-    assert!("pending".parse::<Status>().is_err());
-    assert!("Todo".parse::<Status>().is_err());
 }
 
 #[test]
@@ -105,15 +99,5 @@ fn proposed_serializes_with_null_priority_and_roundtrips() {
     assert_eq!(
         Item::from_json_line(&line).expect("parse proposed item"),
         item
-    );
-}
-
-#[test]
-fn status_parse_error_lists_proposed() {
-    let error = "later".parse::<Status>().expect_err("invalid status");
-    let message = error.to_string();
-    assert!(
-        message.contains("proposed"),
-        "unexpected message: {message}"
     );
 }

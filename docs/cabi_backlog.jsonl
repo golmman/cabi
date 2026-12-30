@@ -1,5 +1,4 @@
-{"id":"I29","priority":0,"title":"Make CLI read-only and document manual edits","status":"todo","tags":["cli","docs","workflow","v0.6.0"]}
-{"id":"I30","priority":1,"title":"Audit project and clarify user-facing documentation","status":"todo","tags":["audit","docs","quality","v0.6.0"]}
-{"id":"I31","priority":2,"title":"Prepare 0.6.0 release","status":"todo","tags":["release","v0.6.0"]}
+{"id":"I30","priority":0,"title":"Audit project and clarify user-facing documentation","status":"todo","tags":["audit","docs","quality","v0.6.0"]}
+{"id":"I31","priority":1,"title":"Prepare 0.6.0 release","status":"todo","tags":["release","v0.6.0"]}
 {"id":"I11","priority":null,"title":"Set up cargo-dist release workflow","status":"proposed","tags":["release","later"]}
 {"id":"I12","priority":null,"title":"Add CI workflow for fmt, clippy and tests","status":"proposed","tags":["ci"]}

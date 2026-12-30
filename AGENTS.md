@@ -26,12 +26,14 @@ user's and may be ignored.
   leading zeros. Accepted prefixes are non-empty strings of ASCII letters,
   digits, `-` or `_`. Changing the prefix does not rename existing ids; update
   them by hand. Malformed or invalid config is reported by `cabi validate` and
-  commands that load config (`init`, `list`, `next`, `read`, `transition`);
-  `schema` does not load it. `init` and `schema` do not require item details
-  files.
-* Maintain it with the `cabi` CLI (`cargo run -- <command>` from the repository
-  or an installed `cabi` binary): `init`, `validate`, `next`, `read`, `list`,
-  `transition` and `schema`.
+  commands that load config (`list`, `next`, `read`); `schema` does not load
+  it. `schema` does not require item details files.
+* `cabi` is read-only: edit the backlog, archive and config files manually with
+  ordinary tools (`grep`, `sed`, `jq`, ...); no command creates or modifies
+  them.
+* Maintain it with the read-only `cabi` CLI (`cargo run -- <command>` from the
+  repository or an installed `cabi` binary): `validate`, `next`, `read`, `list`
+  and `schema`.
 * Never reuse an item id. Use the next unused id with the configured prefix
   (default `I0`, `I1`, ...). This sequential workflow rule is maintained by
   hand; the validator enforces id format and uniqueness, not id ordering or
@@ -64,11 +66,15 @@ user's and may be ignored.
   configured plans path (missing, non-file or blank-only details files are
   validation errors naming the item and expected path). Validation collects all
   independent config, file and details errors without modifying files.
-* `transition <id> proposed` sets priority to `null` and moves the item to the
-  backlog if archived. Leaving `proposed` for another status assigns the next
-  free priority after the maximum integer priority in the backlog (`0` if none),
-  then applies normal status/storage rules; transitions between non-proposed
-  statuses preserve priority. Renumbering other priorities stays manual.
+* Change statuses, priorities and archive membership by hand in the JSONL
+  files, then run `cabi validate`. Setting an item to `proposed` sets its
+  priority to `null` and keeps it in the backlog; leaving `proposed` for another
+  status assigns the next free priority after the maximum integer priority in
+  the backlog (`0` if none), then applies the normal status and storage rules.
+  Moving an item to `done` removes it from the backlog and appends it to the
+  archive; restoring an archived item removes it from the archive and adds it
+  to the backlog. Transitions between non-proposed statuses preserve priority,
+  title and tags. Renumber other priorities by hand as needed.
 * Run `cabi validate` (or `cargo run -- validate`) after backlog edits and fix
   errors.
 * Regenerate `docs/schema.json` after schema-affecting changes with
@@ -80,9 +86,8 @@ user's and may be ignored.
   the subcommand) selects compact JSON output.
 * `--config <path>` (global, before or after the subcommand) selects the
   optional config file path; it defaults to `docs/cabi_config.json`. All
-  commands that read or write files use the resolved configured paths; `init`
-  creates the configured backlog/archive files without overwriting them, and
-  `schema` ignores config.
+  commands that read files use the resolved configured paths; `schema` ignores
+  config, and no command writes project files.
 * `cabi list` human output is an aligned markdown table without tags.
 * `validate` exits `0` when valid and `1` when invalid; runtime errors exit `1`
   with a plain message on stderr (or a JSON `{"error":"..."}` with `--json`);
@@ -118,9 +123,9 @@ Rules:
 * Keep sessions and plans short.
 * Fold tests into each item's plan; keep the project clean and tested after
   every plan execution.
-* After implementing and reporting a plan, transition completed items with
-  `cabi transition <id> done` and renumber remaining priorities by hand so `0`
-  is next when needed.
+* After implementing and reporting a plan, mark completed items `done` by hand
+  (move them to the archive), renumber remaining priorities by hand so `0` is
+  next when needed, and run `cabi validate`.
 
 ## Commits
 

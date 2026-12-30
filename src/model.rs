@@ -1,6 +1,4 @@
-use std::error::Error;
 use std::fmt;
-use std::str::FromStr;
 
 use schemars::JsonSchema;
 use serde::de::{self, Visitor};
@@ -39,41 +37,6 @@ impl Status {
 impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-/// Error returned when a string is not a valid item status.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatusParseError {
-    value: String,
-}
-
-impl fmt::Display for StatusParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "invalid status {:?}: expected todo, doing, blocked, proposed or done",
-            self.value
-        )
-    }
-}
-
-impl Error for StatusParseError {}
-
-impl FromStr for Status {
-    type Err = StatusParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "todo" => Ok(Status::Todo),
-            "doing" => Ok(Status::Doing),
-            "blocked" => Ok(Status::Blocked),
-            "proposed" => Ok(Status::Proposed),
-            "done" => Ok(Status::Done),
-            other => Err(StatusParseError {
-                value: other.to_string(),
-            }),
-        }
     }
 }
 

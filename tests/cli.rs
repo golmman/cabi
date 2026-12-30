@@ -30,22 +30,20 @@ fn combined(output: &Output) -> String {
 }
 
 #[test]
-fn help_lists_all_subcommands() {
+fn help_lists_only_read_only_subcommands() {
     let output = cabi(&["--help"]);
     assert!(output.status.success());
     let text = combined(&output);
-    for subcommand in [
-        "init",
-        "validate",
-        "next",
-        "read",
-        "list",
-        "transition",
-        "schema",
-    ] {
+    for subcommand in ["validate", "next", "read", "list", "schema"] {
         assert!(
             text.contains(subcommand),
             "missing {subcommand} in help: {text}"
+        );
+    }
+    for removed in ["init", "transition"] {
+        assert!(
+            !text.contains(removed),
+            "removed subcommand {removed} still in help: {text}"
         );
     }
     assert!(text.contains("JSON"), "help should mention JSON output");
@@ -79,8 +77,80 @@ fn invalid_invocations_are_usage_errors() {
     let missing_arg = cabi(&["--json", "read"]);
     assert_eq!(missing_arg.status.code(), Some(2));
 
-    let missing_status = cabi(&["--json", "transition", "I0"]);
-    assert_eq!(missing_status.status.code(), Some(2));
+    for args in [
+        vec!["--json", "init"],
+        vec!["--json", "transition", "I0", "doing"],
+    ] {
+        let removed = cabi(&args);
+        assert_eq!(removed.status.code(), Some(2));
+    }
+}
+
+#[test]
+fn read_only_commands_never_create_or_modify_files() {
+    let dir = TempDir::with_docs("cli-readonly");
+    let backlog = concat!(
+        r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":["cli"]}"#,
+        "\n",
+    );
+    let archive = concat!(
+        r#"{"id":"I9","priority":0,"title":"Done","status":"done","tags":[]}"#,
+        "\n",
+    );
+    dir.write_docs(backlog, archive);
+    dir.write_details("I0", "Details for I0.\n");
+    dir.write_details("I9", "Details for I9.\n");
+    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
+    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
+    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
+    let archive_before = fs::read(&archive_path).expect("read archive before");
+
+    let commands: &[&[&str]] = &[
+        &["validate"],
+        &["--json", "validate"],
+        &["list"],
+        &["--json", "list"],
+        &["next"],
+        &["--json", "next"],
+        &["read", "I0"],
+        &["--json", "read", "I9"],
+        &["schema"],
+        &["--json", "schema"],
+    ];
+    for args in commands {
+        let output = cabi_in(dir.path(), args);
+        assert!(
+            output.status.success(),
+            "command {args:?} failed: {}",
+            combined(&output)
+        );
+    }
+    assert_eq!(
+        fs::read(&backlog_path).expect("read backlog after"),
+        backlog_before
+    );
+    assert_eq!(
+        fs::read(&archive_path).expect("read archive after"),
+        archive_before
+    );
+
+    let fresh = TempDir::new("cli-readonly-fresh");
+    for args in [
+        &["validate"][..],
+        &["--json", "list"],
+        &["--json", "next"],
+        &["--json", "read", "I0"],
+    ] {
+        let output = cabi_in(fresh.path(), args);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            !fresh.path().join("docs").exists(),
+            "command {args:?} created docs directory"
+        );
+    }
+    let schema = cabi_in(fresh.path(), &["--json", "schema"]);
+    assert!(schema.status.success());
+    assert!(!fresh.path().join("docs").exists());
 }
 
 #[test]
@@ -514,369 +584,6 @@ fn next_does_not_modify_files() {
 }
 
 #[test]
-fn transition_non_done_status_updates_backlog_preserving_fields_and_sorting() {
-    let dir = TempDir::with_docs("transition-non-done");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I3","priority":2,"title":"Move me","status":"todo","tags":["cli","core"]}"#,
-            "\n",
-            r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":1,"title":"Second","status":"blocked","tags":["x"]}"#,
-            "\n",
-        ),
-        "",
-    );
-
-    let todo_to_doing = cabi_in(dir.path(), &["--json", "transition", "I3", "doing"]);
-    assert!(todo_to_doing.status.success());
-    assert!(todo_to_doing.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&todo_to_doing.stdout),
-        "{\"id\":\"I3\",\"priority\":2,\"title\":\"Move me\",\"status\":\"doing\",\"tags\":[\"cli\",\"core\"]}\n"
-    );
-    let backlog =
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog");
-    assert_eq!(
-        backlog,
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":1,"title":"Second","status":"blocked","tags":["x"]}"#,
-            "\n",
-            r#"{"id":"I3","priority":2,"title":"Move me","status":"doing","tags":["cli","core"]}"#,
-            "\n",
-        )
-    );
-
-    let doing_to_blocked = cabi_in(dir.path(), &["--json", "transition", "I3", "blocked"]);
-    assert!(doing_to_blocked.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&doing_to_blocked.stdout),
-        "{\"id\":\"I3\",\"priority\":2,\"title\":\"Move me\",\"status\":\"blocked\",\"tags\":[\"cli\",\"core\"]}\n"
-    );
-
-    let blocked_to_todo = cabi_in(dir.path(), &["--json", "transition", "I1", "todo"]);
-    assert!(blocked_to_todo.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&blocked_to_todo.stdout),
-        "{\"id\":\"I1\",\"priority\":1,\"title\":\"Second\",\"status\":\"todo\",\"tags\":[\"x\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        ""
-    );
-}
-
-#[test]
-fn transition_to_done_moves_item_to_archive_and_preserves_archive_order() {
-    let dir = TempDir::with_docs("transition-to-done");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":2,"title":"Finish me","status":"doing","tags":["cli"]}"#,
-            "\n",
-        ),
-        concat!(
-            r#"{"id":"I9","priority":0,"title":"Older done","status":"done","tags":[]}"#,
-            "\n",
-        ),
-    );
-
-    let output = cabi_in(dir.path(), &["--json", "transition", "I1", "done"]);
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "{\"id\":\"I1\",\"priority\":2,\"title\":\"Finish me\",\"status\":\"done\",\"tags\":[\"cli\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        "{\"id\":\"I0\",\"priority\":0,\"title\":\"Open\",\"status\":\"todo\",\"tags\":[]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        concat!(
-            r#"{"id":"I9","priority":0,"title":"Older done","status":"done","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":2,"title":"Finish me","status":"done","tags":["cli"]}"#,
-            "\n",
-        )
-    );
-}
-
-#[test]
-fn transition_from_done_moves_item_to_sorted_backlog_with_new_status() {
-    let dir = TempDir::with_docs("transition-from-done");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I3","priority":2,"title":"Last","status":"todo","tags":[]}"#,
-            "\n",
-        ),
-        concat!(
-            r#"{"id":"I9","priority":0,"title":"Older done","status":"done","tags":[]}"#,
-            "\n",
-            r#"{"id":"I5","priority":1,"title":"Revive me","status":"done","tags":["cli"]}"#,
-            "\n",
-        ),
-    );
-
-    let output = cabi_in(dir.path(), &["--json", "transition", "I5", "doing"]);
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "{\"id\":\"I5\",\"priority\":1,\"title\":\"Revive me\",\"status\":\"doing\",\"tags\":[\"cli\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"First","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I5","priority":1,"title":"Revive me","status":"doing","tags":["cli"]}"#,
-            "\n",
-            r#"{"id":"I3","priority":2,"title":"Last","status":"todo","tags":[]}"#,
-            "\n",
-        )
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        concat!(
-            r#"{"id":"I9","priority":0,"title":"Older done","status":"done","tags":[]}"#,
-            "\n",
-        )
-    );
-}
-
-#[test]
-fn transition_same_status_is_noop_and_leaves_files_unchanged() {
-    let dir = TempDir::with_docs("transition-noop");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Working","status":"doing","tags":["cli"]}"#,
-            "\n",
-        ),
-        concat!(
-            r#"{"id":"I1","priority":0,"title":"Archived","status":"done","tags":[]}"#,
-            "\n",
-        ),
-    );
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
-    let archive_before = fs::read(&archive_path).expect("read archive before");
-
-    let doing = cabi_in(dir.path(), &["--json", "transition", "I0", "doing"]);
-    assert!(doing.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&doing.stdout),
-        "{\"id\":\"I0\",\"priority\":0,\"title\":\"Working\",\"status\":\"doing\",\"tags\":[\"cli\"]}\n"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog after"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive after"),
-        archive_before
-    );
-
-    let done = cabi_in(dir.path(), &["--json", "transition", "I1", "done"]);
-    assert!(done.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&done.stdout),
-        "{\"id\":\"I1\",\"priority\":0,\"title\":\"Archived\",\"status\":\"done\",\"tags\":[]}\n"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog after"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive after"),
-        archive_before
-    );
-}
-
-#[test]
-fn transition_human_prints_labeled_fields() {
-    let dir = TempDir::with_docs("transition-human");
-    dir.write_docs(
-        r#"{"id":"I0","priority":0,"title":"Human item","status":"todo","tags":["cli","core"]}"#,
-        "",
-    );
-
-    let output = cabi_in(dir.path(), &["transition", "I0", "doing"]);
-    assert!(output.status.success());
-    assert!(output.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "id: I0\npriority: 0\ntitle: Human item\nstatus: doing\ntags: cli, core\n"
-    );
-}
-
-#[test]
-fn transition_unknown_id_and_invalid_status_errors_leave_files_unchanged() {
-    let dir = TempDir::with_docs("transition-errors");
-    dir.write_docs(
-        r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
-        "",
-    );
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
-    let archive_before = fs::read(&archive_path).expect("read archive before");
-
-    let unknown = cabi_in(dir.path(), &["--json", "transition", "I999", "doing"]);
-    assert_json_error(&unknown, "I999");
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-
-    let invalid = cabi_in(dir.path(), &["--json", "transition", "I0", "later"]);
-    assert_json_error(&invalid, "invalid status");
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-
-    let human_unknown = cabi_in(dir.path(), &["transition", "I999", "doing"]);
-    assert_eq!(human_unknown.status.code(), Some(1));
-    assert!(human_unknown.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&human_unknown.stderr);
-    assert!(stderr.contains("I999"), "unexpected stderr: {stderr}");
-    assert!(
-        !stderr.trim_start().starts_with('{'),
-        "expected plain text: {stderr}"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-
-    let human_invalid = cabi_in(dir.path(), &["transition", "I0", "later"]);
-    assert_eq!(human_invalid.status.code(), Some(1));
-    assert!(human_invalid.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&human_invalid.stderr);
-    assert!(
-        stderr.contains("invalid status"),
-        "unexpected stderr: {stderr}"
-    );
-    assert!(
-        !stderr.trim_start().starts_with('{'),
-        "expected plain text: {stderr}"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-}
-
-#[test]
-fn transition_propagates_missing_and_malformed_files_without_modifying_files() {
-    let dir = TempDir::with_docs("transition-missing-backlog");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let archive = concat!(
-        r#"{"id":"I9","priority":0,"title":"Archived","status":"done","tags":[]}"#,
-        "\n",
-    );
-    fs::write(&archive_path, archive).expect("write archive");
-    assert_json_error(
-        &cabi_in(dir.path(), &["--json", "transition", "I9", "todo"]),
-        "missing file",
-    );
-    assert_eq!(
-        fs::read_to_string(&archive_path).expect("read archive"),
-        archive
-    );
-
-    let dir = TempDir::with_docs("transition-missing-archive");
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let backlog = concat!(
-        r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
-        "\n",
-    );
-    fs::write(&backlog_path, backlog).expect("write backlog");
-    assert_json_error(
-        &cabi_in(dir.path(), &["--json", "transition", "I0", "doing"]),
-        "missing file",
-    );
-    assert_eq!(
-        fs::read_to_string(&backlog_path).expect("read backlog"),
-        backlog
-    );
-
-    let dir = TempDir::with_docs("transition-malformed-backlog");
-    dir.write_docs(
-        r#"{"id":"I0","priority":0"#,
-        concat!(
-            r#"{"id":"I9","priority":0,"title":"Archived","status":"done","tags":[]}"#,
-            "\n",
-        ),
-    );
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
-    let archive_before = fs::read(&archive_path).expect("read archive before");
-    assert_json_error(
-        &cabi_in(dir.path(), &["--json", "transition", "I9", "todo"]),
-        "invalid JSON",
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-
-    let dir = TempDir::with_docs("transition-malformed-archive");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Open","status":"todo","tags":[]}"#,
-            "\n",
-        ),
-        r#"{"id":"I9","priority":0"#,
-    );
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
-    let archive_before = fs::read(&archive_path).expect("read archive before");
-    assert_json_error(
-        &cabi_in(dir.path(), &["--json", "transition", "I0", "doing"]),
-        "invalid JSON",
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        archive_before
-    );
-}
-
-#[test]
 fn schema_prints_compact_json_describing_item_without_files() {
     let dir = TempDir::with_docs("schema-json");
     fs::remove_dir_all(dir.path().join("docs")).expect("remove docs dir");
@@ -994,121 +701,7 @@ fn schema_leaves_existing_backlog_files_unchanged() {
 }
 
 #[test]
-fn init_creates_docs_and_empty_files_from_empty_directory() {
-    let dir = TempDir::new("init-empty");
-
-    let json = cabi_in(dir.path(), &["--json", "init"]);
-    assert!(json.status.success());
-    assert!(json.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&json.stdout),
-        "{\"created\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"],\"skipped\":[]}\n"
-    );
-    assert_eq!(
-        fs::read(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        b""
-    );
-    assert_eq!(
-        fs::read(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        b""
-    );
-
-    let dir = TempDir::new("init-empty-human");
-    let human = cabi_in(dir.path(), &["init"]);
-    assert!(human.status.success());
-    assert!(human.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&human.stdout),
-        "created docs/cabi_backlog.jsonl\ncreated docs/cabi_archive.jsonl\n"
-    );
-}
-
-#[test]
-fn init_rerun_skips_both_files_and_leaves_them_unchanged() {
-    let dir = TempDir::with_docs("init-idempotent");
-    dir.write_docs("backlog content\n", "archive content\n");
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let backlog_before = fs::read(&backlog_path).expect("read backlog before");
-    let archive_before = fs::read(&archive_path).expect("read archive before");
-
-    let json = cabi_in(dir.path(), &["--json", "init"]);
-    assert!(json.status.success());
-    assert!(json.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&json.stdout),
-        "{\"created\":[],\"skipped\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"]}\n"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog after"),
-        backlog_before
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive after"),
-        archive_before
-    );
-
-    let human = cabi_in(dir.path(), &["init"]);
-    assert!(human.status.success());
-    assert!(human.stderr.is_empty());
-    assert!(human.stdout.is_empty());
-}
-
-#[test]
-fn init_partially_existing_files_creates_only_missing_file() {
-    let dir = TempDir::with_docs("init-partial");
-    let existing = concat!(
-        r#"{"id":"I0","priority":0,"title":"Keep me","status":"todo","tags":[]}"#,
-        "\n",
-    );
-    fs::write(dir.path().join("docs/cabi_backlog.jsonl"), existing).expect("write backlog");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-
-    let json = cabi_in(dir.path(), &["--json", "init"]);
-    assert!(json.status.success());
-    assert!(json.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&json.stdout),
-        "{\"created\":[\"docs/cabi_archive.jsonl\"],\"skipped\":[\"docs/cabi_backlog.jsonl\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        existing
-    );
-    assert_eq!(fs::read(&archive_path).expect("read archive"), b"");
-
-    let human_dir = TempDir::with_docs("init-partial-human");
-    fs::write(human_dir.path().join("docs/cabi_backlog.jsonl"), existing).expect("write backlog");
-    let human = cabi_in(human_dir.path(), &["init"]);
-    assert!(human.status.success());
-    assert!(human.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&human.stdout),
-        "created docs/cabi_archive.jsonl\nskipped docs/cabi_backlog.jsonl\n"
-    );
-}
-
-#[test]
-fn init_propagates_io_errors_as_json_or_human() {
-    let dir = TempDir::new("init-io-error");
-    fs::write(dir.path().join("docs"), "not a directory").expect("write blocker");
-
-    let json = cabi_in(dir.path(), &["--json", "init"]);
-    assert_json_error(&json, "docs");
-
-    let human = cabi_in(dir.path(), &["init"]);
-    assert_eq!(human.status.code(), Some(1));
-    assert!(human.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&human.stderr);
-    assert!(stderr.contains("docs"), "unexpected stderr: {stderr}");
-    assert!(
-        !stderr.trim_start().starts_with('{'),
-        "expected plain text: {stderr}"
-    );
-}
-
-#[test]
-fn custom_prefix_works_for_read_and_transition_and_rejects_mismatched_ids() {
+fn custom_prefix_works_for_read_and_rejects_mismatched_ids() {
     let dir = TempDir::with_docs("custom-prefix-cli");
     dir.write_docs(
         concat!(
@@ -1126,18 +719,8 @@ fn custom_prefix_works_for_read_and_transition_and_rejects_mismatched_ids() {
         "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"todo\",\"tags\":[\"cli\"]}\n"
     );
 
-    let transition = cabi_in(dir.path(), &["--json", "transition", "T0", "doing"]);
-    assert!(transition.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&transition.stdout),
-        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"doing\",\"tags\":[\"cli\"]}\n"
-    );
-
     let mismatched_read = cabi_in(dir.path(), &["--json", "read", "I0"]);
     assert_json_error(&mismatched_read, "expected T<digits>");
-
-    let mismatched_transition = cabi_in(dir.path(), &["--json", "transition", "I0", "todo"]);
-    assert_json_error(&mismatched_transition, "expected T<digits>");
 }
 
 #[test]
@@ -1156,18 +739,12 @@ fn malformed_config_produces_runtime_errors_for_file_reading_commands() {
         vec!["--json", "list"],
         vec!["--json", "next"],
         vec!["--json", "read", "I0"],
-        vec!["--json", "transition", "I0", "doing"],
     ] {
         let output = cabi_in(dir.path(), &args);
         assert_json_error(&output, "unknown field");
     }
 
-    for args in [
-        vec!["list"],
-        vec!["next"],
-        vec!["read", "I0"],
-        vec!["transition", "I0", "doing"],
-    ] {
+    for args in [vec!["list"], vec!["next"], vec!["read", "I0"]] {
         let output = cabi_in(dir.path(), &args);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
@@ -1227,23 +804,20 @@ fn invalid_prefix_config_produces_runtime_errors_and_validation_errors() {
 }
 
 #[test]
-fn schema_ignores_config_while_init_uses_config_or_defaults() {
+fn schema_ignores_missing_and_malformed_config() {
     let fresh = TempDir::new("ignore-config-missing");
     let schema = cabi_in(fresh.path(), &["--json", "schema"]);
     assert!(schema.status.success());
     assert!(schema.stderr.is_empty());
-    let init = cabi_in(fresh.path(), &["--json", "init"]);
-    assert!(init.status.success());
-    assert!(init.stderr.is_empty());
-    assert!(!fresh.path().join("docs/cabi_config.json").exists());
+    assert!(!fresh.path().join("docs").exists());
 
-    let dir = TempDir::with_docs("init-malformed-config");
+    let dir = TempDir::with_docs("schema-malformed-config");
     dir.write_config("{not json");
     let schema = cabi_in(dir.path(), &["--json", "schema"]);
     assert!(schema.status.success());
     assert!(schema.stderr.is_empty());
     assert_json_error(
-        &cabi_in(dir.path(), &["--json", "init"]),
+        &cabi_in(dir.path(), &["--json", "list"]),
         "docs/cabi_config.json",
     );
     assert_eq!(
@@ -1331,183 +905,6 @@ fn next_ignores_proposed_items_and_errors_when_only_proposed_exist() {
 }
 
 #[test]
-fn transition_done_to_proposed_moves_item_to_backlog_with_null_priority() {
-    let dir = TempDir::with_docs("transition-done-proposed");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-        ),
-        concat!(
-            r#"{"id":"I1","priority":3,"title":"Old done","status":"done","tags":["x"]}"#,
-            "\n",
-        ),
-    );
-
-    let output = cabi_in(dir.path(), &["--json", "transition", "I1", "proposed"]);
-    assert!(output.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "{\"id\":\"I1\",\"priority\":null,\"title\":\"Old done\",\"status\":\"proposed\",\"tags\":[\"x\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":null,"title":"Old done","status":"proposed","tags":["x"]}"#,
-            "\n",
-        )
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        ""
-    );
-}
-
-#[test]
-fn transition_proposed_to_non_proposed_assigns_next_priority() {
-    let dir = TempDir::with_docs("transition-proposed-assign");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I2","priority":4,"title":"Last","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
-            "\n",
-        ),
-        "",
-    );
-
-    let todo = cabi_in(dir.path(), &["--json", "transition", "I1", "todo"]);
-    assert!(todo.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&todo.stdout),
-        "{\"id\":\"I1\",\"priority\":5,\"title\":\"Idea\",\"status\":\"todo\",\"tags\":[]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I2","priority":4,"title":"Last","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":5,"title":"Idea","status":"todo","tags":[]}"#,
-            "\n",
-        )
-    );
-
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
-            "\n",
-        ),
-        "",
-    );
-    for status in ["doing", "blocked"] {
-        let output = cabi_in(dir.path(), &["--json", "transition", "I0", status]);
-        assert!(output.status.success());
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            format!(
-                "{{\"id\":\"I0\",\"priority\":0,\"title\":\"Idea\",\"status\":\"{status}\",\"tags\":[]}}\n"
-            )
-        );
-        dir.write_docs(
-            r#"{"id":"I0","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
-            "",
-        );
-    }
-}
-
-#[test]
-fn transition_proposed_to_done_assigns_priority_and_archives() {
-    let dir = TempDir::with_docs("transition-proposed-done");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I2","priority":2,"title":"Max","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
-            "\n",
-        ),
-        "",
-    );
-    let output = cabi_in(dir.path(), &["--json", "transition", "I1", "done"]);
-    assert!(output.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        "{\"id\":\"I1\",\"priority\":3,\"title\":\"Idea\",\"status\":\"done\",\"tags\":[]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_backlog.jsonl")).expect("read backlog"),
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I2","priority":2,"title":"Max","status":"todo","tags":[]}"#,
-            "\n",
-        )
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("docs/cabi_archive.jsonl")).expect("read archive"),
-        "{\"id\":\"I1\",\"priority\":3,\"title\":\"Idea\",\"status\":\"done\",\"tags\":[]}\n"
-    );
-}
-
-#[test]
-fn transition_proposed_same_status_and_non_proposed_preserve_priority() {
-    let dir = TempDir::with_docs("transition-proposed-noop");
-    dir.write_docs(
-        concat!(
-            r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
-            "\n",
-            r#"{"id":"I1","priority":null,"title":"Idea","status":"proposed","tags":[]}"#,
-            "\n",
-        ),
-        "",
-    );
-    let backlog_path = dir.path().join("docs/cabi_backlog.jsonl");
-    let archive_path = dir.path().join("docs/cabi_archive.jsonl");
-    let before_backlog = fs::read(&backlog_path).expect("read backlog before");
-    let before_archive = fs::read(&archive_path).expect("read archive before");
-
-    let noop = cabi_in(dir.path(), &["--json", "transition", "I1", "proposed"]);
-    assert!(noop.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&noop.stdout),
-        "{\"id\":\"I1\",\"priority\":null,\"title\":\"Idea\",\"status\":\"proposed\",\"tags\":[]}\n"
-    );
-    assert_eq!(
-        fs::read(&backlog_path).expect("read backlog"),
-        before_backlog
-    );
-    assert_eq!(
-        fs::read(&archive_path).expect("read archive"),
-        before_archive
-    );
-
-    let preserve = cabi_in(dir.path(), &["--json", "transition", "I0", "doing"]);
-    assert!(preserve.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&preserve.stdout),
-        "{\"id\":\"I0\",\"priority\":0,\"title\":\"Next\",\"status\":\"doing\",\"tags\":[]}\n"
-    );
-}
-
-#[test]
-fn transition_invalid_status_error_lists_proposed() {
-    let dir = TempDir::with_docs("transition-invalid-lists-proposed");
-    dir.write_docs(
-        r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
-        "",
-    );
-    let output = cabi_in(dir.path(), &["--json", "transition", "I0", "later"]);
-    assert_json_error(&output, "proposed");
-}
-
-#[test]
 fn schema_includes_proposed_status_and_nullable_priority() {
     let dir = TempDir::with_docs("schema-proposed");
     let output = cabi_in(dir.path(), &["--json", "schema"]);
@@ -1569,20 +966,7 @@ fn custom_paths_work_for_all_commands_and_config_flag_is_global() {
     )
     .expect("write custom config");
 
-    let init = cabi_in(
-        dir.path(),
-        &["--json", "--config", "config/cabi.json", "init"],
-    );
-    assert!(init.status.success());
-    assert!(init.stderr.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&init.stdout),
-        "{\"created\":[\"state/open.jsonl\",\"state/closed.jsonl\"],\"skipped\":[]}\n"
-    );
-    assert!(dir.path().join("state/open.jsonl").exists());
-    assert!(dir.path().join("state/closed.jsonl").exists());
-    assert!(!dir.path().join("docs").exists());
-
+    fs::create_dir_all(dir.path().join("state")).expect("create state dir");
     fs::write(
         dir.path().join("state/open.jsonl"),
         concat!(
@@ -1644,72 +1028,22 @@ fn custom_paths_work_for_all_commands_and_config_flag_is_global() {
         String::from_utf8_lossy(&read.stdout)
     );
 
-    let transition = cabi_in(
-        dir.path(),
-        &[
-            "--json",
-            "--config",
-            "config/cabi.json",
-            "transition",
-            "T0",
-            "done",
-        ],
-    );
-    assert!(transition.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&transition.stdout),
-        "{\"id\":\"T0\",\"priority\":0,\"title\":\"Custom item\",\"status\":\"done\",\"tags\":[\"x\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("state/open.jsonl")).expect("read backlog"),
-        ""
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("state/closed.jsonl")).expect("read archive"),
-        concat!(
-            r#"{"id":"T9","priority":0,"title":"Old item","status":"done","tags":[]}"#,
-            "\n",
-            r#"{"id":"T0","priority":0,"title":"Custom item","status":"done","tags":["x"]}"#,
-            "\n",
-        )
-    );
     assert!(!dir.path().join("docs").exists());
 }
 
 #[test]
-fn init_with_custom_paths_never_overwrites_and_custom_config_errors_use_config_path() {
-    let dir = TempDir::new("custom-init-partial");
+fn custom_config_errors_use_config_path() {
+    let dir = TempDir::new("custom-config-errors");
     fs::create_dir_all(dir.path().join("meta")).expect("create meta dir");
-    fs::write(
-        dir.path().join("meta/cabi.json"),
-        r#"{"backlog_path":"data/nested/open.jsonl","archive_path":"data/nested/closed.jsonl"}"#,
-    )
-    .expect("write config");
-    fs::create_dir_all(dir.path().join("data/nested")).expect("create data dir");
-    fs::write(dir.path().join("data/nested/open.jsonl"), "keep me\n").expect("write backlog");
-
-    let first = cabi_in(
-        dir.path(),
-        &["--json", "--config", "meta/cabi.json", "init"],
-    );
-    assert!(first.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&first.stdout),
-        "{\"created\":[\"data/nested/closed.jsonl\"],\"skipped\":[\"data/nested/open.jsonl\"]}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(dir.path().join("data/nested/open.jsonl")).expect("read backlog"),
-        "keep me\n"
-    );
-
     fs::write(dir.path().join("meta/cabi.json"), "{bad").expect("write malformed config");
+
     let list = cabi_in(
         dir.path(),
         &["--json", "--config", "meta/cabi.json", "list"],
     );
     assert_json_error(&list, "meta/cabi.json");
 
-    let human = cabi_in(dir.path(), &["--config", "meta/cabi.json", "init"]);
+    let human = cabi_in(dir.path(), &["--config", "meta/cabi.json", "list"]);
     assert_eq!(human.status.code(), Some(1));
     assert!(human.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&human.stderr);
@@ -1748,14 +1082,25 @@ fn schema_ignores_custom_config_path_and_missing_custom_config_uses_defaults() {
     assert!(schema.status.success());
     assert!(schema.stderr.is_empty());
 
-    let init = cabi_in(
+    fs::create_dir_all(dir.path().join("docs")).expect("create docs dir");
+    fs::write(
+        dir.path().join("docs/cabi_backlog.jsonl"),
+        concat!(
+            r#"{"id":"I0","priority":0,"title":"Default","status":"todo","tags":[]}"#,
+            "\n",
+        ),
+    )
+    .expect("write default backlog");
+    fs::write(dir.path().join("docs/cabi_archive.jsonl"), "").expect("write default archive");
+    let list = cabi_in(
         dir.path(),
-        &["--json", "--config", "meta/missing.json", "init"],
+        &["--json", "--config", "meta/missing.json", "list"],
     );
-    assert!(init.status.success());
-    assert_eq!(
-        String::from_utf8_lossy(&init.stdout),
-        "{\"created\":[\"docs/cabi_backlog.jsonl\",\"docs/cabi_archive.jsonl\"],\"skipped\":[]}\n"
+    assert!(list.status.success());
+    assert!(
+        String::from_utf8_lossy(&list.stdout).contains(r#""id":"I0""#),
+        "unexpected list: {}",
+        String::from_utf8_lossy(&list.stdout)
     );
     assert!(!dir.path().join("meta/missing.json").exists());
 }
@@ -1794,9 +1139,7 @@ fn validate_requires_non_empty_regular_details_files_for_all_items() {
         r#"{"id":"I1","priority":0,"title":"Archived","status":"done","tags":[]}"#,
     );
 
-    // init and schema do not require details files.
-    let init = cabi_in(dir.path(), &["--json", "init"]);
-    assert!(init.status.success());
+    // schema does not require details files.
     let schema = cabi_in(dir.path(), &["--json", "schema"]);
     assert!(schema.status.success());
 
@@ -1872,8 +1215,6 @@ fn invalid_path_config_fails_validate_and_file_commands_while_schema_ignores_con
         vec!["--json", "list"],
         vec!["--json", "next"],
         vec!["--json", "read", "I0"],
-        vec!["--json", "transition", "I0", "doing"],
-        vec!["--json", "init"],
     ] {
         let output = cabi_in(dir.path(), &args);
         if args == ["--json", "validate"] {

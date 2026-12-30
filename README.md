@@ -55,20 +55,18 @@ Projects can optionally customize the item id prefix and file locations with
   contain the `<itemid>` placeholder exactly once. Path settings must not
   contain NUL bytes, and `backlog_path` and `archive_path` must not resolve to
   the same path. These settings are validated without requiring the files to
-  exist. The planned details files are also not required by `init` or
-  `schema`.
+  exist. The planned details files are not required by `schema`.
 * Unknown fields are rejected.
 * The config file itself defaults to `docs/cabi_config.json`. Select another
   location with the global `--config <path>` option (before or after the
   subcommand), for example `cabi --config config/cabi.json validate`. A missing
   config file at the selected path is treated as an empty config with defaults.
-* The file is optional and hand-written; `cabi init` does not create it.
+* The file is optional and hand-written; `cabi` never creates or modifies it.
 * Changing the prefix does not rename existing items; update ids by hand.
 * Malformed config, unknown fields, read errors, invalid prefixes and invalid
   path/name settings are reported as validation errors by `cabi validate` and
-  as runtime errors by commands that load config (`init`, `list`, `next`,
-  `read`, `transition`). `cabi schema` does not load config and `cabi init`
-  does not require item details files.
+  as runtime errors by commands that load config (`list`, `next`, `read`).
+  `cabi schema` does not load config and does not require item details files.
 
 ## Installation
 
@@ -90,30 +88,28 @@ Release notes are tracked in [CHANGELOG.md](CHANGELOG.md).
 ## Usage
 
 ```sh
-cabi init                # create empty backlog and archive files
 cabi validate            # check backlog and archive files, report errors
 cabi next                # show the priority 0 item (never proposed)
 cabi list                # list all items in the backlog
 cabi read I0             # show an item from backlog or archive
-cabi transition I0 doing # change item status; "done" moves it to the archive
 cabi schema              # print the JSON schema for backlog items
 cabi --config my.json validate # use a custom config file path
 ```
 
+`cabi` is read-only: no command creates or modifies backlog, archive or config
+files. Edit the JSONL files manually with ordinary tools (`grep`, `sed`, `jq`,
+...) and run `cabi validate` afterwards.
+
 Output is human-readable by default; add `--json` for compact JSON output. The
 `--json` and `--config` flags are global and work before or after the
-subcommand. All commands except `init` and `transition` are read-only. For
-anything else use plain shell tools (`grep`, `sed`, `jq`, ...) on the JSONL
-files.
+subcommand.
 
 ### Bootstrap a project
 
-Run `cabi init` in a new project to create the configured backlog and archive
-files (default `docs/cabi_backlog.jsonl` and `docs/cabi_archive.jsonl`) as
-empty files, creating parent directories as needed. `init` loads the selected
-config (or defaults when it is missing), does not create the config file, and
-never overwrites existing backlog or archive files; existing files are reported
-as skipped and left unchanged.
+Create the configured backlog and archive files by hand, for example with
+`mkdir -p docs && touch docs/cabi_backlog.jsonl docs/cabi_archive.jsonl` for
+the default paths. `cabi` never creates or modifies these files, and the config
+file `docs/cabi_config.json` is optional and hand-written.
 
 The remaining setup is manual:
 
@@ -122,11 +118,30 @@ The remaining setup is manual:
 * create one `docs/plans/<itemid>/` directory per item with `details.md`,
   `plan<N>.md` and, after implementation, `report<N>.md`.
 
+### Manual backlog edits
+
+All backlog and archive changes are manual edits to the JSONL files, followed
+by `cabi validate`:
+
+* status changes edit the `status` field of the item in place in the backlog;
+* completing an item changes its status to `done` and moves its line from the
+  backlog to the archive; restoring an archived item moves its line back to the
+  backlog and sets a non-`done` status;
+* setting an item to `proposed` sets `priority` to `null` and keeps it in the
+  backlog after prioritized items;
+* leaving `proposed` for another status assigns the next free priority after
+  the maximum integer priority in the backlog (`0` if none), then applies the
+  normal status and storage rules;
+* transitions between non-proposed statuses preserve priority, title and tags;
+* keep prioritized backlog items sorted ascending with unique priorities and
+  priority `0` present whenever prioritized items exist; renumber priorities by
+  hand as needed.
+
 ### Output and errors
 
-* Human-readable output is written to stdout. `read`, `next` and `transition`
-  print labeled fields (`id`, `priority`, `title`, `status`, `tags`); an empty
-  tag list is shown as `-`.
+* Human-readable output is written to stdout. `read` and `next` print labeled
+  fields (`id`, `priority`, `title`, `status`, `tags`); an empty tag list is
+  shown as `-`.
 * `--json` prints compact JSON to stdout, one line per command.
 * `list` prints an aligned markdown table with columns `id`, `priority`,
   `title` and `status` and no tags; an empty backlog prints nothing. With
@@ -138,30 +153,13 @@ The remaining setup is manual:
 * `read` searches the backlog, then the archive. `next` returns the priority
   `0` backlog item, including `doing` items; a blocked item cannot have
   priority `0`.
-* `transition <id> <status>` allows all status changes. Changing to the same
-  status is a successful no-op that writes nothing. Entering `proposed` sets
-  priority to `null` (`priority: null` in human output) and moves the item into
-  the backlog if it was archived. Leaving `proposed` for a non-proposed status
-  assigns the next free priority after the maximum integer priority in the
-  backlog (`0` when none exist); transitioning to `done` then archives it with
-  that assigned priority. Non-proposed transitions preserve priority, title
-  and tags. Entering `done` removes the item from the backlog and appends it to
-  the archive, preserving archive order. Leaving `done` (for a non-proposed
-  status) removes the item from the archive and inserts it into the backlog
-  sorted by ascending priority.
 * `schema` prints pretty-printed JSON by default; with `--json` it prints the
   compact JSON schema. It matches `docs/schema.json` and reads or writes no
   backlog files.
-* `init` prints `created <path>` and `skipped <path>` lines and prints nothing
-  when all files already exist. With `--json` it prints
-  `{"created":[...],"skipped":[...]}` in fixed order (backlog, archive) using
-  the configured paths. It only provisions missing files and does not read or
-  validate existing ones.
 * Runtime errors (unknown id, missing or malformed files, invalid or malformed
-  config, invalid id for the configured prefix, invalid status, blocked priority
-  `0`, missing priority `0` item, I/O errors) exit `1` with a plain message on
-  stderr; with `--json` the error is `{"error":"..."}` on stderr. CLI usage
-  errors exit `2`.
+  config, invalid id for the configured prefix, blocked priority `0`, missing
+  priority `0` item, I/O errors) exit `1` with a plain message on stderr; with
+  `--json` the error is `{"error":"..."}` on stderr. CLI usage errors exit `2`.
 
 Regenerate the checked-in schema after schema-affecting changes with:
 
@@ -200,8 +198,8 @@ cabi schema > docs/schema.json
   are reported with the item id and expected path.
 
 Validation collects all independent config, backlog, archive and item-details
-errors it can find without modifying files. `cabi init` and `cabi schema` do
-not require item details files.
+errors it can find without modifying files. `cabi schema` does not require item
+details files.
 
 Sequential ids from `<prefix>0` (default `I0`) and priority reuse/renumbering
 are workflow rules maintained by hand; validation enforces id format and
@@ -222,7 +220,8 @@ order and the priority-`0` requirements separately.
 * The human inspects the state of the backlog with `cabi read`, `cabi list` and
   `cabi next`.
 * The agent implements an item, or parts of it.
-* The agent transitions item status with `cabi transition`.
+* The agent updates statuses, priorities and archive membership by editing the
+  JSONL files manually, then runs `cabi validate`.
 
 ### Collaboration rules
 
@@ -259,9 +258,9 @@ order and the priority-`0` requirements separately.
 ## For humans
 
 Prompt the agent with your goals. The agent adds and refines backlog items,
-drafts plans, implements them one at a time, and updates item statuses with
-`cabi`. Inspect the result with `cabi list`, `cabi next` and `cabi read`.
-Use `cabi validate` to check the files are consistent.
+drafts plans, implements them one at a time, and updates statuses by editing
+the JSONL files manually. Inspect the result with `cabi list`, `cabi next` and
+`cabi read`. Use `cabi validate` to check the files are consistent.
 
 ## For AI agents
 

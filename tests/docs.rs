@@ -9,18 +9,16 @@ fn read_doc(name: &str) -> String {
 #[test]
 fn readme_documents_cli_surface_paths_and_schema() {
     let readme = read_doc("README.md");
-    for subcommand in [
-        "init",
-        "validate",
-        "next",
-        "read",
-        "list",
-        "transition",
-        "schema",
-    ] {
+    for subcommand in ["validate", "next", "read", "list", "schema"] {
         assert!(
             readme.contains(subcommand),
             "README missing subcommand {subcommand}"
+        );
+    }
+    for removed in ["cabi init", "cabi transition", "`init`", "`transition`"] {
+        assert!(
+            !readme.contains(removed),
+            "README should not mention removed command token {removed}"
         );
     }
     for token in [
@@ -81,10 +79,16 @@ fn cargo_manifest_has_crates_io_metadata() {
 #[test]
 fn agents_documents_commands_validation_and_workflow_terms() {
     let agents = read_doc("AGENTS.md");
-    for subcommand in ["validate", "next", "read", "list", "transition", "schema"] {
+    for subcommand in ["validate", "next", "read", "list", "schema"] {
         assert!(
             agents.contains(subcommand),
             "AGENTS.md missing subcommand {subcommand}"
+        );
+    }
+    for removed in ["cabi init", "cabi transition", "`init`", "`transition`"] {
+        assert!(
+            !agents.contains(removed),
+            "AGENTS.md should not mention removed command token {removed}"
         );
     }
     for token in [
@@ -103,9 +107,8 @@ fn agents_documents_commands_validation_and_workflow_terms() {
 }
 
 #[test]
-fn readme_documents_init_and_manual_bootstrap_steps() {
+fn readme_documents_read_only_cli_and_manual_bootstrap_steps() {
     let readme = read_doc("README.md");
-    assert!(readme.contains("cabi init"), "README missing cabi init");
     assert!(
         readme.contains("Bootstrap a project"),
         "README missing bootstrap section"
@@ -116,20 +119,25 @@ fn readme_documents_init_and_manual_bootstrap_steps() {
         "details.md",
         "plan<N>.md",
         "report<N>.md",
+        "read-only",
+        "manually",
+        "Manual backlog edits",
+        "cabi validate",
     ] {
         assert!(readme.contains(token), "README missing {token}");
     }
     assert!(
-        readme.contains("never overwrites"),
-        "README should state init never overwrites files"
+        readme.contains("no command creates or modifies"),
+        "README should state the CLI is read-only"
+    );
+    let agents = read_doc("AGENTS.md");
+    assert!(
+        agents.contains("`cabi` is read-only"),
+        "AGENTS.md should state the CLI is read-only"
     );
     assert!(
-        readme.contains("`init` and `transition` are read-only"),
-        "README should identify both init and transition as writing commands"
-    );
-    assert!(
-        !readme.contains("except `transition` are read-only"),
-        "README must not claim init is read-only"
+        agents.contains("edit the backlog, archive and config files manually"),
+        "AGENTS.md should require manual edits"
     );
 }
 
@@ -167,7 +175,7 @@ fn docs_document_proposed_status_and_null_priority_rules() {
             "priority: null",
             "nullable",
             "non-proposed",
-            "transition",
+            "leaving `proposed`",
         ] {
             assert!(
                 doc.contains(token),
