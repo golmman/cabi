@@ -23,3 +23,4 @@
 {"id":"I25","priority":2,"title":"Add CHANGELOG.md release history","status":"done","tags":["docs","release","v0.5.0"]}
 {"id":"I26","priority":3,"title":"Audit, review and clean up project","status":"done","tags":["audit","quality","v0.5.0"]}
 {"id":"I27","priority":4,"title":"Prepare 0.5.0 release","status":"done","tags":["release","v0.5.0"]}
+{"id":"I28","priority":0,"title":"Promote PRD to root PRD.md and align specification","status":"done","tags":["docs","spec","v0.6.0"]}

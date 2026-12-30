@@ -5,8 +5,8 @@ Instructions for AI coding agents working on `cabi`.
 ## Project
 
 `cabi` is a minimalistic backlog item system for human/AI collaboration.
-The specification lives in `docs/notes/prd.md`. Notes in `docs/notes/` are the
-user's and may be ignored except for the PRD.
+The specification lives in [PRD.md](PRD.md). Notes in `docs/notes/` are the
+user's and may be ignored.
 
 ## Backlog
 

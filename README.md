@@ -2,7 +2,8 @@
 
 `cabi` is a minimalistic backlog system for collaboration between humans and AI
 coding agents. Humans keep the high-level overview and steer through prompts;
-agents maintain the backlog as plain JSONL files in `docs/`.
+agents maintain the backlog as plain JSONL files in `docs/`. The product
+specification is in [PRD.md](PRD.md).
 
 ## How it works
 
