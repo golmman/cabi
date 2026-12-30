@@ -1,3 +1,2 @@
-{"id":"I31","priority":0,"title":"Prepare 0.6.0 release","status":"todo","tags":["release","v0.6.0"]}
 {"id":"I11","priority":null,"title":"Set up cargo-dist release workflow","status":"proposed","tags":["release","later"]}
 {"id":"I12","priority":null,"title":"Add CI workflow for fmt, clippy and tests","status":"proposed","tags":["ci"]}
