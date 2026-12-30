@@ -1252,3 +1252,86 @@ fn invalid_path_config_fails_validate_and_file_commands_while_schema_ignores_con
     );
     assert_json_error(&cabi_in(dir.path(), &["--json", "list"]), "<itemid>");
 }
+
+#[test]
+fn schema_title_has_non_empty_and_max_length_bounds() {
+    let dir = TempDir::with_docs("schema-title-bounds");
+    let output = cabi_in(dir.path(), &["--json", "schema"]);
+    assert!(output.status.success());
+    let schema: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("valid schema JSON");
+    let title = &schema["properties"]["title"];
+    assert_eq!(title["minLength"], 1, "title schema: {title}");
+    assert_eq!(title["maxLength"], 60, "title schema: {title}");
+}
+
+#[test]
+fn validate_reports_non_regular_backlog_and_archive_files() {
+    let dir = TempDir::with_docs("validate-non-regular");
+    fs::create_dir(dir.path().join("docs/cabi_backlog.jsonl")).expect("create backlog dir");
+    fs::create_dir(dir.path().join("docs/cabi_archive.jsonl")).expect("create archive dir");
+
+    let output = cabi_in(dir.path(), &["--json", "validate"]);
+    assert_eq!(output.status.code(), Some(1));
+    let value: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("validate stdout JSON");
+    let errors = value["errors"].as_array().expect("errors array");
+    assert_eq!(errors.len(), 2, "got: {errors:?}");
+    assert!(
+        errors
+            .iter()
+            .any(|error| error
+                .as_str()
+                .is_some_and(|text| text.contains("cabi_backlog.jsonl")
+                    && text.contains("not a regular file")))
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|error| error
+                .as_str()
+                .is_some_and(|text| text.contains("cabi_archive.jsonl")
+                    && text.contains("not a regular file")))
+    );
+}
+
+#[test]
+fn custom_config_path_collision_fails_validate_and_runtime_loading() {
+    let dir = TempDir::with_docs("custom-config-collision-cli");
+    dir.write_docs(
+        r#"{"id":"I0","priority":0,"title":"Item","status":"todo","tags":[]}"#,
+        "",
+    );
+    dir.write_details("I0", "Details.\n");
+    fs::create_dir_all(dir.path().join("meta")).expect("create meta dir");
+    fs::write(
+        dir.path().join("meta/cabi.json"),
+        r#"{"backlog_path":"meta/./cabi.json"}"#,
+    )
+    .expect("write config");
+
+    for args in [
+        vec!["--json", "--config", "meta/cabi.json", "validate"],
+        vec!["--json", "--config", "meta/cabi.json", "list"],
+        vec!["--json", "--config", "meta/cabi.json", "next"],
+    ] {
+        let output = cabi_in(dir.path(), &args);
+        assert_eq!(output.status.code(), Some(1), "args: {args:?}");
+        if args.contains(&"validate") {
+            let value: serde_json::Value =
+                serde_json::from_slice(&output.stdout).expect("validate stdout JSON");
+            let errors = value["errors"].as_array().expect("errors array");
+            assert!(
+                errors
+                    .iter()
+                    .any(|error| error.as_str().is_some_and(|text| {
+                        text.contains("config path and backlog_path")
+                            && text.contains("must not resolve to the same path")
+                    })),
+                "got: {errors:?}"
+            );
+        } else {
+            assert_json_error(&output, "config path and backlog_path");
+        }
+    }
+}

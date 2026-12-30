@@ -80,13 +80,13 @@ fn assert_has(messages: &[String], needle: &str) {
 }
 
 #[test]
-fn valid_files_with_gaps_and_empty_archive_pass() {
+fn valid_files_with_contiguous_priorities_and_archive_gaps_pass() {
     let fixture = Fixture::new("valid");
     fixture.write(
         &format!(
             "{}\n{}\n",
             item("I0", 0, "First", "todo"),
-            item("I5", 3, "Second", "blocked")
+            item("I5", 1, "Second", "blocked")
         ),
         "",
     );
@@ -95,9 +95,10 @@ fn valid_files_with_gaps_and_empty_archive_pass() {
     fixture.write(
         &format!("{}\n", item("I0", 0, "First", "doing")),
         &format!(
-            "{}\n{}\n",
+            "{}\n{}\n{}\n",
             item("I2", 7, "Old", "done"),
-            item("I9", 1, "Older", "done")
+            item("I9", 1, "Older", "done"),
+            item("I10", 7, "Duplicate archived priority", "done")
         ),
     );
     assert!(fixture.validate().is_empty());
@@ -115,6 +116,24 @@ fn missing_files_are_reported_independently() {
     assert_has(&messages, "no-backlog.jsonl");
     assert_has(&messages, "no-archive.jsonl");
     assert_has(&messages, "missing file");
+}
+
+#[test]
+fn non_regular_backlog_and_archive_paths_are_reported_independently() {
+    let fixture = Fixture::new("non-regular");
+    fs::create_dir(&fixture.backlog).expect("create backlog dir");
+    fs::create_dir(&fixture.archive).expect("create archive dir");
+
+    let errors = fixture.validate();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_eq!(messages.len(), 2, "got: {messages:#?}");
+    assert_has(&messages, "backlog.jsonl");
+    assert_has(&messages, "archive.jsonl");
+    assert_has(&messages, "not a regular file");
+    assert!(
+        !messages.iter().any(|message| message.contains("I/O error")),
+        "non-regular paths must not be generic I/O errors: {messages:#?}"
+    );
 }
 
 #[test]
@@ -263,14 +282,73 @@ fn title_length_uses_character_count_and_limit_is_60() {
 }
 
 #[test]
+fn priority_gap_in_prioritized_backlog_is_rejected() {
+    let fixture = Fixture::new("priority-gap");
+    fixture.write(
+        &format!(
+            "{}\n{}\n",
+            item("I0", 0, "Zero", "todo"),
+            item("I1", 2, "Gap", "todo")
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "backlog.jsonl");
+    assert_has(&messages, "contiguous from 0");
+    assert_has(&messages, "missing 1");
+}
+
+#[test]
+fn multiple_priority_gaps_are_reported_together() {
+    let fixture = Fixture::new("priority-gaps");
+    fixture.write(
+        &format!(
+            "{}\n{}\n{}\n",
+            item("I0", 0, "Zero", "todo"),
+            item("I1", 2, "Two", "todo"),
+            item("I2", 4, "Four", "todo")
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 1, "got: {messages:#?}");
+    assert_has(&messages, "contiguous from 0 through 2");
+    assert_has(&messages, "missing 1");
+    assert_has(&messages, "unexpected 4");
+}
+
+#[test]
+fn blank_titles_are_rejected_while_whitespace_within_title_is_allowed() {
+    let fixture = Fixture::new("blank-titles");
+    fixture.write(
+        &format!(
+            "{}\n{}\n{}\n{}\n",
+            item("I0", 0, "", "todo"),
+            item("I1", 1, "   ", "todo"),
+            item("I2", 2, "\\t\\n", "todo"),
+            item("I3", 3, "Has space", "todo")
+        ),
+        "",
+    );
+    let messages = fixture.messages();
+    assert_eq!(messages.len(), 3, "got: {messages:#?}");
+    for line in 1..=3 {
+        assert_has(&messages, &format!("backlog.jsonl:{line}"));
+    }
+    assert_has(&messages, "blank");
+    assert_has(&messages, "whitespace-only");
+}
+
+#[test]
 fn unsorted_backlog_is_rejected() {
     let fixture = Fixture::new("sorting");
     fixture.write(
         &format!(
             "{}\n{}\n{}\n",
             item("I0", 0, "Zero", "todo"),
-            item("I1", 5, "Five", "todo"),
-            item("I2", 3, "Three", "todo")
+            item("I1", 2, "Two", "todo"),
+            item("I2", 1, "One", "todo")
         ),
         "",
     );
@@ -437,7 +515,7 @@ fn mixed_backlog_allows_proposed_after_sorted_prioritized() {
         concat!(
             r#"{"id":"I0","priority":0,"title":"Next","status":"todo","tags":[]}"#,
             "\n",
-            r#"{"id":"I2","priority":3,"title":"Later","status":"blocked","tags":[]}"#,
+            r#"{"id":"I2","priority":1,"title":"Later","status":"blocked","tags":[]}"#,
             "\n",
             r#"{"id":"I3","priority":null,"title":"Idea A","status":"proposed","tags":[]}"#,
             "\n",
@@ -684,4 +762,35 @@ fn invalid_path_settings_are_reported_as_validation_errors_with_other_errors() {
             .any(|message| message.contains("details.md")),
         "details checks need a valid config: {messages:#?}"
     );
+}
+
+#[test]
+fn config_path_collision_is_reported_with_other_errors() {
+    let dir = TempDir::with_docs("validate-config-path-collision");
+    dir.write_docs(&format!("{}\n", item("I0", 0, &"a".repeat(61), "todo")), "");
+    dir.write_config(r#"{"backlog_path":"docs/./cabi_config.json"}"#);
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = validate_default();
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/cabi_config.json");
+    assert_has(&messages, "config path and backlog_path");
+    assert_has(&messages, "must not resolve to the same path");
+    assert_has(&messages, "title exceeds 60 characters");
+}
+
+#[test]
+fn custom_config_path_colliding_with_archive_is_reported() {
+    let dir = TempDir::with_docs("validate-custom-config-collision");
+    dir.write_docs(&format!("{}\n", item("I0", 0, "Valid", "todo")), "");
+    dir.write_config(r#"{"archive_path":"docs/../docs/cabi_config.json"}"#);
+
+    let _lock = lock_cwd();
+    let _cwd = CwdGuard::change_to(dir.path());
+    let errors = cabi::validate::validate_configured("docs/./cabi_config.json");
+    let messages: Vec<String> = errors.iter().map(ToString::to_string).collect();
+    assert_has(&messages, "docs/./cabi_config.json");
+    assert_has(&messages, "config path and archive_path");
+    assert_has(&messages, "must not resolve to the same path");
 }

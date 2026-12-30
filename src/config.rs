@@ -135,20 +135,33 @@ fn parse_config_at(path: &Path, content: &str) -> Result<Config, ConfigError> {
     let config: Config = serde_json::from_str(content)
         .map_err(|error| ConfigError::new(path, format!("invalid config JSON: {error}")))?;
     validate_prefix(&config.issue_prefix).map_err(|message| ConfigError::new(path, message))?;
-    validate_config_paths(&config).map_err(|message| ConfigError::new(path, message))?;
+    validate_config_paths(&config, path).map_err(|message| ConfigError::new(path, message))?;
     Ok(config)
 }
 
-fn validate_config_paths(config: &Config) -> Result<(), String> {
+fn validate_config_paths(config: &Config, config_path: &Path) -> Result<(), String> {
     validate_file_path("backlog_path", &config.backlog_path)?;
     validate_file_path("archive_path", &config.archive_path)?;
     validate_plans_path(&config.plans_path)?;
 
+    let config_path = normalize_path(config_path);
     let backlog = normalize_path(Path::new(&config.backlog_path));
     let archive = normalize_path(Path::new(&config.archive_path));
     if backlog == archive {
         return Err(
             "invalid path settings: backlog_path and archive_path must not resolve to the same path"
+                .to_string(),
+        );
+    }
+    if config_path == backlog {
+        return Err(
+            "invalid path settings: config path and backlog_path must not resolve to the same path"
+                .to_string(),
+        );
+    }
+    if config_path == archive {
+        return Err(
+            "invalid path settings: config path and archive_path must not resolve to the same path"
                 .to_string(),
         );
     }
@@ -248,7 +261,12 @@ pub fn load_config_from(path: impl AsRef<Path>) -> Result<Config, ConfigError> {
     validate_config_path(path).map_err(|message| ConfigError::new(path, message))?;
     match fs::read_to_string(path) {
         Ok(content) => parse_config_at(path, &content),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let config = Config::default();
+            validate_config_paths(&config, path)
+                .map_err(|message| ConfigError::new(path, message))?;
+            Ok(config)
+        }
         Err(error) => Err(ConfigError::new(path, format!("I/O error: {error}"))),
     }
 }
@@ -414,6 +432,52 @@ mod tests {
                 "unexpected error for {content}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn config_path_collisions_are_rejected_lexically() {
+        for (config_path, content, field) in [
+            (
+                "docs/cabi_config.json",
+                r#"{"backlog_path":"docs/cabi_config.json"}"#,
+                "backlog_path",
+            ),
+            (
+                "meta/./cabi.json",
+                r#"{"backlog_path":"meta/../meta/cabi.json"}"#,
+                "backlog_path",
+            ),
+            (
+                "meta/cabi.json",
+                r#"{"archive_path":"meta/./cabi.json"}"#,
+                "archive_path",
+            ),
+        ] {
+            let error = parse_config_at(Path::new(config_path), content)
+                .expect_err("config path collision must fail");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("config path and {field}")),
+                "unexpected error for {config_path}: {error}"
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains("must not resolve to the same path")
+            );
+        }
+    }
+
+    #[test]
+    fn default_config_path_colliding_with_default_backlog_is_rejected() {
+        let error =
+            validate_config_paths(&Config::default(), Path::new("docs/./cabi_backlog.jsonl"))
+                .expect_err("config path must not collide with backlog");
+        assert_eq!(
+            error,
+            "invalid path settings: config path and backlog_path must not resolve to the same path"
+        );
     }
 
     #[test]

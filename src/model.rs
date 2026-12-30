@@ -51,8 +51,8 @@ pub struct Item {
     /// items.
     #[schemars(range(min = 0))]
     pub priority: Option<i64>,
-    /// Short item title, at most 60 characters.
-    #[schemars(length(max = 60))]
+    /// Short non-empty item title, at most 60 characters.
+    #[schemars(length(min = 1, max = 60))]
     pub title: String,
     /// Current item status.
     pub status: Status,

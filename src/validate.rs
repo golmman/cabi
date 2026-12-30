@@ -109,6 +109,7 @@ fn validate_files_inner(
     let mut seen_priorities: HashSet<i64> = HashSet::new();
     let mut has_zero_priority = false;
     let mut has_prioritized_item = false;
+    let mut prioritized_count: usize = 0;
     let mut seen_proposed = false;
     let mut previous_priority: Option<i64> = None;
 
@@ -171,6 +172,9 @@ fn validate_files_inner(
         if priority == 0 {
             has_zero_priority = true;
         }
+        if priority >= 0 {
+            prioritized_count += 1;
+        }
 
         if let Some(previous) = previous_priority
             && priority < previous
@@ -192,6 +196,38 @@ fn validate_files_inner(
             None,
             "backlog must contain an item with priority 0",
         ));
+    }
+
+    if prioritized_count > 0 {
+        let missing: Vec<String> = (0..prioritized_count)
+            .filter(|priority| !seen_priorities.contains(&(*priority as i64)))
+            .map(|priority| priority.to_string())
+            .collect();
+        let mut unexpected: Vec<i64> = seen_priorities
+            .iter()
+            .copied()
+            .filter(|priority| *priority >= prioritized_count as i64)
+            .collect();
+        unexpected.sort_unstable();
+        if !missing.is_empty() || !unexpected.is_empty() {
+            let mut details = Vec::new();
+            if !missing.is_empty() {
+                details.push(format!("missing {}", missing.join(", ")));
+            }
+            if !unexpected.is_empty() {
+                let values: Vec<String> = unexpected.iter().map(ToString::to_string).collect();
+                details.push(format!("unexpected {}", values.join(", ")));
+            }
+            errors.push(ValidationError::new(
+                backlog_path,
+                None,
+                format!(
+                    "backlog priorities must be contiguous from 0 through {}: {}",
+                    prioritized_count - 1,
+                    details.join("; ")
+                ),
+            ));
+        }
     }
 
     for (line, item) in &archive {
@@ -224,6 +260,26 @@ fn validate_files_inner(
 }
 
 fn parse_file(path: &Path, errors: &mut Vec<ValidationError>) -> Vec<(usize, Item)> {
+    match fs::metadata(path) {
+        Ok(metadata) if !metadata.is_file() => {
+            errors.push(ValidationError::new(path, None, "not a regular file"));
+            return Vec::new();
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            errors.push(ValidationError::new(path, None, "missing file"));
+            return Vec::new();
+        }
+        Err(error) => {
+            errors.push(ValidationError::new(
+                path,
+                None,
+                format!("I/O error: {error}"),
+            ));
+            return Vec::new();
+        }
+    }
+
     let content = match fs::read_to_string(path) {
         Ok(content) => content,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -339,6 +395,14 @@ fn validate_item_common(
             path,
             Some(line),
             format!("invalid id {:?}: {}", item.id, id_format_error(prefix)),
+        ));
+    }
+
+    if item.title.trim().is_empty() {
+        errors.push(ValidationError::new(
+            path,
+            Some(line),
+            "title must not be blank (empty or whitespace-only)",
         ));
     }
 
