@@ -168,6 +168,6 @@ In addition to your suggestions we should:
 * promote the "drafty" `docs/notes/prd.md` to a proper `PRD.md` in the root dir
 * general project review, audit, cleanup
   * emphasis: is the documentation and intent clear from the viewpoint of a user of `cabi`?
-* publish preparations (actual publish is done by user)
+* publish preparations and handoff (actual publish is done by user)
 
 Please prepare item(s) / plan(s) as necessary so we can start drafting / execution in the next session.
