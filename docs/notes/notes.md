@@ -36,6 +36,9 @@ Project goal: implement `cabi` as described here: `docs/notes/prd.md`
 
 ---
 
+Draft or validate+execute the next plan of the next `cabi` backlog item.
+
+---
 
  Questions to align on before drafting plans
  1. Output format: human-readable tables/JSON? I'd suggest plain human-readable by default, and validate errors on stderr with non-zero exit. Should list/read emit JSON for scriptability  (or add --json)?
