@@ -154,8 +154,9 @@ by `cabi validate`:
   `0` backlog item, including `doing` items; a blocked item cannot have
   priority `0`.
 * `schema` prints pretty-printed JSON by default; with `--json` it prints the
-  compact JSON schema. It matches `docs/schema.json` and reads or writes no
-  backlog files.
+  compact JSON schema. It matches `docs/schema.json` and does not read or write
+  backlog, archive or config files. The schema captures the field types,
+  required fields, title length limit and non-negative priority bound.
 * Runtime errors (unknown id, missing or malformed files, invalid or malformed
   config, invalid id for the configured prefix, blocked priority `0`, missing
   priority `0` item, I/O errors) exit `1` with a plain message on stderr; with

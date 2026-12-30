@@ -13,6 +13,7 @@ exclude = [
     "docs/plans",
     "docs/cabi_backlog.jsonl",
     "docs/cabi_archive.jsonl",
+    "docs/cabi_config.json",
 ]
 
 [dependencies]

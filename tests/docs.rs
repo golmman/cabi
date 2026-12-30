@@ -77,6 +77,23 @@ fn cargo_manifest_has_crates_io_metadata() {
 }
 
 #[test]
+fn cargo_manifest_excludes_project_local_files_from_packages() {
+    let manifest = read_doc("Cargo.toml");
+    for excluded in [
+        "docs/notes",
+        "docs/plans",
+        "docs/cabi_backlog.jsonl",
+        "docs/cabi_archive.jsonl",
+        "docs/cabi_config.json",
+    ] {
+        assert!(
+            manifest.contains(&format!("\"{excluded}\"")),
+            "Cargo.toml exclude list missing {excluded}"
+        );
+    }
+}
+
+#[test]
 fn agents_documents_commands_validation_and_workflow_terms() {
     let agents = read_doc("AGENTS.md");
     for subcommand in ["validate", "next", "read", "list", "schema"] {

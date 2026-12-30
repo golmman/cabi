@@ -25,3 +25,4 @@
 {"id":"I27","priority":4,"title":"Prepare 0.5.0 release","status":"done","tags":["release","v0.5.0"]}
 {"id":"I28","priority":0,"title":"Promote PRD to root PRD.md and align specification","status":"done","tags":["docs","spec","v0.6.0"]}
 {"id":"I29","priority":0,"title":"Make CLI read-only and document manual edits","status":"done","tags":["cli","docs","workflow","v0.6.0"]}
+{"id":"I30","priority":0,"title":"Audit project and clarify user-facing documentation","status":"done","tags":["audit","docs","quality","v0.6.0"]}

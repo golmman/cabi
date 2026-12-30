@@ -49,8 +49,10 @@ pub struct Item {
     /// Priority where lower is more important; `0` is the next item. A
     /// non-negative integer for non-proposed items, or `null` for proposed
     /// items.
+    #[schemars(range(min = 0))]
     pub priority: Option<i64>,
     /// Short item title, at most 60 characters.
+    #[schemars(length(max = 60))]
     pub title: String,
     /// Current item status.
     pub status: Status,
