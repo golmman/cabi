@@ -193,3 +193,18 @@ Since we transitioned to a read-only workflow in 0.6.0 the user is now fully res
 while `cabi` should then be expected to give strict enforcement checks for the correctness of the archive, backlog and config.
 
 What do you think?
+
+---
+
+I follow your proposals except for one: plan directories without a `plan<N>.md` are fine.
+Reasoning: Refinement sessions can add items without plans (but with `details.md`). Plans are usually drafted in separate sessions. So it is valid to have a backlog state with a plan directory without a plan file. It must have a `details.md` though.
+
+Let's prepare a release 0.7.0 then.
+
+In addition to your suggestions we should:
+* update the PRD with the updated intentions and expectations
+* general project review, audit, cleanup
+* publish preparations and handoff (actual publish is done by user)
+
+Please prepare item(s) / plan(s) as necessary so we can start drafting / execution in the next session.
+
