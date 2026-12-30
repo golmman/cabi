@@ -29,3 +29,4 @@
 {"id":"I31","priority":0,"title":"Prepare 0.6.0 release","status":"done","tags":["release","v0.6.0"]}
 {"id":"I32","priority":0,"title":"Enforce strict validation rules","status":"done","tags":["validation","v0.7.0"]}
 {"id":"I33","priority":0,"title":"Update PRD and docs for strict validation","status":"done","tags":["docs","spec","v0.7.0"]}
+{"id":"I34","priority":0,"title":"Audit project and clean up for 0.7.0","status":"done","tags":["audit","quality","v0.7.0"]}
