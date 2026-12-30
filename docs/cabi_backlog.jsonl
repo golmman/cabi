@@ -1,6 +1,5 @@
-{"id":"I32","priority":0,"title":"Enforce strict validation rules","status":"todo","tags":["validation","v0.7.0"]}
-{"id":"I33","priority":1,"title":"Update PRD and docs for strict validation","status":"todo","tags":["docs","spec","v0.7.0"]}
-{"id":"I34","priority":2,"title":"Audit project and clean up for 0.7.0","status":"todo","tags":["audit","quality","v0.7.0"]}
-{"id":"I35","priority":3,"title":"Prepare 0.7.0 release","status":"todo","tags":["release","v0.7.0"]}
+{"id":"I33","priority":0,"title":"Update PRD and docs for strict validation","status":"todo","tags":["docs","spec","v0.7.0"]}
+{"id":"I34","priority":1,"title":"Audit project and clean up for 0.7.0","status":"todo","tags":["audit","quality","v0.7.0"]}
+{"id":"I35","priority":2,"title":"Prepare 0.7.0 release","status":"todo","tags":["release","v0.7.0"]}
 {"id":"I11","priority":null,"title":"Set up cargo-dist release workflow","status":"proposed","tags":["release","later"]}
 {"id":"I12","priority":null,"title":"Add CI workflow for fmt, clippy and tests","status":"proposed","tags":["ci"]}
