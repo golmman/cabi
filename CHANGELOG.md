@@ -5,6 +5,28 @@ All notable changes to `cabi` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-30
+
+### Changed
+
+* Breaking: `cabi` is now read-only. Removed the `init` and `transition`
+  commands; backlog, archive and config files are edited manually with ordinary
+  tools and checked with `cabi validate`.
+
+### Added
+
+* Promoted the specification to the root `PRD.md`, aligned with the read-only
+  CLI, manual editing workflow, configurable paths, proposed status and
+  validation rules.
+* Clarified user-facing documentation for manual project bootstrap and
+  backlog editing.
+* Encoded the title length and non-negative priority constraints in
+  `docs/schema.json`.
+
+### Internal
+
+* Project audit, review and cleanup for 0.6.0.
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed
@@ -66,6 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and tags.
 * JSON schema generation and checked-in `docs/schema.json`.
 
+[0.6.0]: https://github.com/golmman/cabi/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/golmman/cabi/releases/tag/v0.5.0
 [0.4.0]: https://github.com/golmman/cabi/releases/tag/v0.4.0
 [0.3.0]: https://github.com/golmman/cabi/releases/tag/v0.3.0
