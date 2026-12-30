@@ -281,6 +281,7 @@ fn docs_document_human_default_json_flag_and_markdown_list() {
 fn changelog_documents_releases_and_current_version() {
     let changelog = read_doc("CHANGELOG.md");
     for token in [
+        "0.7.0",
         "0.6.0",
         "0.5.0",
         "0.4.0",
@@ -292,6 +293,8 @@ fn changelog_documents_releases_and_current_version() {
         "read-only",
         "PRD.md",
         "changelog",
+        "stricter validation",
+        "contiguous",
     ] {
         assert!(changelog.contains(token), "CHANGELOG.md missing {token:?}");
     }

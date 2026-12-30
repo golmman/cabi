@@ -5,6 +5,24 @@ All notable changes to `cabi` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-30
+
+### Changed
+
+* Breaking: stricter validation can reject previously accepted backlogs.
+  Prioritized backlog priorities must be unique and contiguous from `0` through
+  `n - 1`; titles must be non-empty/non-blank; backlog and archive files must
+  be regular files; and the selected config path must not resolve to the same
+  path as the backlog or archive.
+* Archived `done` items keep historical priorities exempt from ordering,
+  uniqueness and contiguity rules while remaining non-negative integers.
+* Updated the PRD, README and agent instructions for strict validation and
+  optional plan files.
+
+### Internal
+
+* Project audit, review and cleanup for 0.7.0.
+
 ## [0.6.0] - 2026-12-30
 
 ### Changed
@@ -88,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and tags.
 * JSON schema generation and checked-in `docs/schema.json`.
 
+[0.7.0]: https://github.com/golmman/cabi/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/golmman/cabi/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/golmman/cabi/releases/tag/v0.5.0
 [0.4.0]: https://github.com/golmman/cabi/releases/tag/v0.4.0
