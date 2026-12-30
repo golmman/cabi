@@ -171,3 +171,25 @@ In addition to your suggestions we should:
 * publish preparations and handoff (actual publish is done by user)
 
 Please prepare item(s) / plan(s) as necessary so we can start drafting / execution in the next session.
+
+---
+
+Brainstorming session:
+
+Feedback from a user:
+
+> The plan's disposable-fixture list expected a priority gap to fail
+> validation. In the released 0.6.0 binary/source, `cabi validate` enforces
+> priority uniqueness, ascending order and priority `0` when prioritized items
+> exist, but **not** contiguous numbering: a `0, 2` backlog validates with
+> `valid`, while an unsorted `1, 0` backlog fails with
+> `backlog is not sorted by priority ascending: priority 0 follows 1`.
+> Contiguity remains a repository workflow rule maintained by hand (documented
+> explicitly in `AGENTS.md`); all documented manual-edit rules and validation
+> expectations were recorded accordingly.
+
+I propose we improve the `validate` command.
+Since we transitioned to a read-only workflow in 0.6.0 the user is now fully responsible for maintaining the backlog
+while `cabi` should then be expected to give strict enforcement checks for the correctness of the archive, backlog and config.
+
+What do you think?
