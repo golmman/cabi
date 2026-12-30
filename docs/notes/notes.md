@@ -146,3 +146,28 @@ Todos for Release 0.5.0
 * add changelog file
 * general project review, audit, cleanup
 * publish preparations (actual publish is done by user)
+
+---
+
+I don't like that we are currently giving some edit capabilities in the cli but expect the agent to edit the backlog with other tools where needed.
+In my opinion we should have a clearer stance here.
+
+I am torn between two ways forward:
+1. Make the `cabi` cli a read only tool and remove the `transition` and `init` commands and make it explicit for the agent instruction that they are supposed to edit "manually"
+2. Add full backlog edit capabilities into the `cabi` cli, manual edits are then discouraged
+
+I feel like path 1 is clean and little effort, path 2 being a larger future milestone.
+
+I am curious to here your opinion. Help me decide.
+
+---
+
+Sounds good. Let's prepare a release 0.6.0 then.
+
+In addition to your suggestions we should:
+* promote the "drafty" `docs/notes/prd.md` to a proper `PRD.md` in the root dir
+* general project review, audit, cleanup
+  * emphasis: is the documentation and intent clear from the viewpoint of a user of `cabi`?
+* publish preparations (actual publish is done by user)
+
+Please prepare item(s) / plan(s) as necessary so we can start drafting / execution in the next session.
